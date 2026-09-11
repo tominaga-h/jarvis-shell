@@ -4,22 +4,19 @@
 
 # Jarvish
 
-**A shell that remembers everything — and answers in plain language.**
+**A shell that remembers everything and answers in plain language.**
 
 <p>
   <a href="https://crates.io/crates/jarvish"><img src="https://img.shields.io/crates/v/jarvish?logo=rust&color=orange" alt="crates.io" /></a>
-  <a href="https://crates.io/crates/jarvish"><img src="https://img.shields.io/crates/d/jarvish?color=blue" alt="downloads" /></a>
   <a href="https://github.com/tominaga-h/jarvis-shell/actions"><img src="https://img.shields.io/github/actions/workflow/status/tominaga-h/jarvis-shell/ci.yml?label=CI" alt="CI" /></a>
-  <a href="https://github.com/tominaga-h/jarvis-shell/releases"><img src="https://img.shields.io/github/v/release/tominaga-h/jarvis-shell?color=success" alt="release" /></a>
-  <a href="#-license"><img src="https://img.shields.io/badge/license-MIT%20%7C%20Apache--2.0-lightgrey" alt="license" /></a>
-  <a href="https://github.com/tominaga-h/jarvis-shell/stargazers"><img src="https://img.shields.io/github/stars/tominaga-h/jarvis-shell?style=social" alt="stars" /></a>
+  <a href="#license"><img src="https://img.shields.io/badge/license-MIT%20%7C%20Apache--2.0-lightgrey" alt="license" /></a>
 </p>
 
 <p>
-  <a href="#-try-it-in-30-seconds"><b>Install</b></a> ·
-  <a href="#-what-makes-it-different"><b>Features</b></a> ·
-  <a href="#-comparison"><b>Comparison</b></a> ·
-  <a href="#%EF%B8%8F-configuration"><b>Docs</b></a> ·
+  <a href="#try-it-in-30-seconds"><b>Install</b></a> ·
+  <a href="#what-makes-it-different"><b>Features</b></a> ·
+  <a href="#comparison"><b>Comparison</b></a> ·
+  <a href="#configuration"><b>Docs</b></a> ·
   <a href="docs/README_JA.md"><b>日本語</b></a>
 </p>
 
@@ -27,23 +24,18 @@
 
 </div>
 
-<br />
+> I wanted J.A.R.V.I.S. as my companion. Inside my terminal.
 
-> I was tired of copy-pasting build errors into a browser.
-> I wanted J.A.R.V.I.S. — inside my terminal. So I built a shell around it.
-
-**Jarvish** is a standalone interactive shell written in Rust. Not a wrapper around bash or zsh, not a chat sidebar.
-Commands and natural language share the same prompt, and everything your terminal prints is remembered.
+**Jarvish** is an interactive shell written in Rust. It runs your commands itself rather than wrapping bash or zsh, so it sees every byte of output and can act on it.
+Commands and natural language share the same prompt, and everything your terminal prints is kept.
 
 ```bash
 $ docker ps | ai "output container IDs and image names as JSON"
-$ cargo build            # fails → Jarvish reads stderr and explains the fix before you ask
+$ cargo build            # fails: Jarvish reads stderr and explains the fix before you ask
 $ what did that linker error yesterday say?
 ```
 
-<br />
-
-## 🚀 Try it in 30 seconds
+## Try it in 30 seconds
 
 ```bash
 brew install tominaga-h/tap/jarvish      # macOS
@@ -55,15 +47,13 @@ export OPENAI_API_KEY="sk-..."           # or ANTHROPIC_API_KEY / OPENCODE_API_K
 jarvish
 ```
 
-That's it. Your existing zsh completions keep working ([how](docs/COMPLETION.md)), and [Starship](https://starship.rs/) prompts are supported out of the box.
+Your existing zsh completions keep working ([how](docs/COMPLETION.md)), and [Starship](https://starship.rs/) prompts are supported out of the box.
 
-<br />
-
-## ✨ What makes it different
+## What makes it different
 
 ### 1. The pipe ends in an AI
 
-`| ai` is a first-class operator. Command output becomes the AI's input — no copy, no paste, no context switch.
+`| ai` is a shell operator. The output of the left-hand command is handed to the model together with your instruction, and the result is printed like any other filter.
 `> ai` sends the output into the conversation instead, so you can keep asking follow-up questions about it.
 
 ```bash
@@ -74,12 +64,12 @@ kubectl get pods | ai "which pods are not Running, and why might that be?"
 
 ### 2. Errors get investigated before you ask
 
-When a command fails, Jarvish already has its `stdout` and `stderr`. It reads them, finds the cause, and proposes a fix.
-For repairs it can do itself — edit a file, re-run a command — it acts as an agent with tool calls. You stay in control.
+When a command exits non-zero, Jarvish already holds its `stdout` and `stderr`. It reads them, identifies the cause, and proposes a fix.
+For repairs it can do itself, such as editing a file or re-running a command, it acts as an agent with tool calls. You stay in control.
 
 ### 3. The Black Box: total recall
 
-Every command, its directory, exit code, and **full output** is stored locally in content-addressable, zstd-compressed storage with a SQLite index.
+Every command, its directory, exit code, and full output is stored locally in content-addressable, zstd-compressed storage with a SQLite index.
 Restart the shell, come back next week, and ask about last Tuesday's error. API keys and tokens are masked before anything is written.
 
 ### 4. Type what you mean
@@ -91,35 +81,31 @@ $ show me which process is listening on port 3000
 → lsof -i :3000 -P
 ```
 
-### 5. A real shell, and a fast one
+### 5. Shell basics, done properly
 
 - Fish-style syntax highlighting and history autosuggestions
-- Async Git prompt (Stale-While-Revalidate) — zero jitter even in huge repos
+- Async Git prompt (Stale-While-Revalidate), so large repos do not stall the prompt
 - Full PTY: `vim`, `top`, `ssh` work natively; `Ctrl+C` interrupts only the child process
 - Glob and brace expansion (`cp *.{txt,md} backup/`), aliases, `export`, `rc.jsh` startup script
 - Tab completion for hundreds of CLIs via [carapace](https://github.com/carapace-sh/carapace) or your existing zsh completion functions
 - `cdj` fuzzy directory jumping over your real `cd` history
 - `update` builtin: self-updates from GitHub Releases and restarts in place
 
-<br />
+## Comparison
 
-## 🆚 Comparison
-
-| | **Jarvish** | Warp | shell-gpt / aichat | atuin | nushell |
+| | Jarvish | Warp | shell-gpt / aichat | atuin | nushell |
 | :-- | :--: | :--: | :--: | :--: | :--: |
-| AI inside the pipeline (`\| ai`) | ✅ | ❌ | △ manual | ❌ | ❌ |
-| Full `stdout` / `stderr` persisted | ✅ | △ | ❌ | commands only | ❌ |
-| Auto-investigates failed commands | ✅ | △ | ❌ | ❌ | ❌ |
-| Reuses your zsh completions | ✅ | ✅ | ✅ | ✅ | ❌ |
-| Works in any terminal emulator | ✅ | ❌ | ✅ | ✅ | ✅ |
-| Fully local storage, open source | ✅ | ❌ | ✅ | ✅ | ✅ |
-| Written in Rust | ✅ | ✅ | ❌ | ✅ | ✅ |
+| AI inside the pipeline (`\| ai`) | Yes | No | Manual | No | No |
+| Full `stdout` / `stderr` persisted | Yes | Partial | No | Commands only | No |
+| Auto-investigates failed commands | Yes | Partial | No | No | No |
+| Reuses your zsh completions | Yes | Yes | Yes | Yes | No |
+| Works in any terminal emulator | Yes | No | Yes | Yes | Yes |
+| Fully local storage, open source | Yes | No | Yes | Yes | Yes |
+| Written in Rust | Yes | Yes | No | Yes | Yes |
 
-Jarvish is not trying to replace `atuin` or your terminal emulator. It replaces the *shell* — the thing between your keystrokes and your processes — and gives it memory and a brain.
+Jarvish does not replace `atuin` or your terminal emulator. It replaces the shell, and gives the shell memory and a model to consult.
 
-<br />
-
-## ⚙️ Configuration
+## Configuration
 
 Everything lives in `~/.config/jarvish/config.toml`, generated on first launch.
 
@@ -144,9 +130,7 @@ starship = true
 | Architecture | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 | Changelog | [docs/CHANGELOG.md](docs/CHANGELOG.md) |
 
-<br />
-
-## 🏗️ How it works
+## How it works
 
 ```mermaid
 graph LR
@@ -157,23 +141,19 @@ graph LR
     A --> B
 ```
 
-Four components, kept deliberately separate: the **Line Editor**, the **Execution Engine** (which tees every byte to both the terminal and memory), the **Black Box** (local, content-addressable storage), and the **AI Brain** (intent classifier plus tool-calling agent). Details in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Four components, kept separate: the Line Editor, the Execution Engine (which tees every byte to both the terminal and memory), the Black Box (local, content-addressable storage), and the AI Brain (intent classifier plus tool-calling agent). Details in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-<br />
-
-## 🗺️ Roadmap
+## Roadmap
 
 - [ ] Local models via Ollama / OpenAI-compatible endpoints
-- [ ] `recall` — full-text search over the Black Box
-- [ ] `fix` — one-key repair of the last failed command
+- [ ] `recall`: full-text search over the Black Box
+- [ ] `fix`: one-key repair of the last failed command
 - [ ] Project context from `AGENTS.md` / `CLAUDE.md`
 - [ ] Linux packages (`.deb`, AUR, nix)
 
 Have an idea? [Open an issue](https://github.com/tominaga-h/jarvis-shell/issues).
 
-<br />
-
-## 👩‍💻 Development
+## Development
 
 ```bash
 make check          # fmt + check + clippy + test (same as CI)
@@ -182,18 +162,6 @@ make install-hooks  # pre-push hook that runs the above
 
 Branches flow `feature/*` → `develop` → `main`. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
-<br />
-
-## 📄 License
+## License
 
 MIT or Apache-2.0, at your option.
-
-<br />
-
-<div align="center">
-
-If Jarvish saved you a trip to the browser, consider giving it a ⭐ — it helps others find it.
-
-<a href="https://star-history.com/#tominaga-h/jarvis-shell&Date"><img src="https://api.star-history.com/svg?repos=tominaga-h/jarvis-shell&type=Date" alt="Star History" width="600" /></a>
-
-</div>

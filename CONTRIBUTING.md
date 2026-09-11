@@ -1,12 +1,10 @@
 # Contributing
 
-Thanks for your interest in contributing to Jarvish.
-
 ## Branching
 
 Branches flow `feature/*` → `develop` → `main`; PRs target `main`. Run `make check` before every commit.
 
-## 👩‍💻 Development
+## Development
 
 ### Git Hooks
 
