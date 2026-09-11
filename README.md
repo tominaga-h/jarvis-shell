@@ -4,7 +4,7 @@
 
 # jarvis-shell
 
-**A shell that remembers everything and answers in plain language.**
+**You can input commands and natural language in a single prompt.**
 
 <p>
   <a href="https://crates.io/crates/jarvish"><img src="https://img.shields.io/crates/v/jarvish?logo=rust&color=orange" alt="crates.io" /></a>

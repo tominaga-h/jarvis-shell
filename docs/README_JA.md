@@ -4,7 +4,7 @@
 
 # jarvis-shell
 
-**すべてを記憶し、自然言語で答えるシェル。**
+**コマンドも、日本語も、同じプロンプトで。**
 
 <p>
   <a href="https://crates.io/crates/jarvish"><img src="https://img.shields.io/crates/v/jarvish?logo=rust&color=orange" alt="crates.io" /></a>
