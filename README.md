@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="images/logo.png" alt="Jarvish" width="160" />
+<img src="images/symbol.svg" alt="Jarvish" width="100" />
 
-# Jarvish
+# jarvis-shell
 
 **A shell that remembers everything and answers in plain language.**
 
@@ -30,9 +30,9 @@
 Commands and natural language share the same prompt, and everything your terminal prints is kept.
 
 ```bash
-$ docker ps | ai "output container IDs and image names as JSON"
-$ cargo build            # fails: Jarvish reads stderr and explains the fix before you ask
-$ what did that linker error yesterday say?
+docker ps | ai "output container IDs and image names as JSON"
+cargo build            # fails: Jarvish reads stderr and explains the fix before you ask
+what did that linker error yesterday say?
 ```
 
 ## Try it in 30 seconds
@@ -129,38 +129,6 @@ starship = true
 | Self-update (`update`, `update --check`, `--local`) | [docs/UPDATING.md](docs/UPDATING.md) |
 | Architecture | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 | Changelog | [docs/CHANGELOG.md](docs/CHANGELOG.md) |
-
-## How it works
-
-```mermaid
-graph LR
-    U(["You"]) --> E["Line Editor<br/>(reedline)"]
-    E --> X["Execution Engine<br/>builtins · PTY · I/O tee"]
-    X --> B[("Black Box<br/>SQLite + zstd blobs")]
-    X --> A["AI Brain<br/>classifier · agent loop · tools"]
-    A --> B
-```
-
-Four components, kept separate: the Line Editor, the Execution Engine (which tees every byte to both the terminal and memory), the Black Box (local, content-addressable storage), and the AI Brain (intent classifier plus tool-calling agent). Details in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-
-## Roadmap
-
-- [ ] Local models via Ollama / OpenAI-compatible endpoints
-- [ ] `recall`: full-text search over the Black Box
-- [ ] `fix`: one-key repair of the last failed command
-- [ ] Project context from `AGENTS.md` / `CLAUDE.md`
-- [ ] Linux packages (`.deb`, AUR, nix)
-
-Have an idea? [Open an issue](https://github.com/tominaga-h/jarvis-shell/issues).
-
-## Development
-
-```bash
-make check          # fmt + check + clippy + test (same as CI)
-make install-hooks  # pre-push hook that runs the above
-```
-
-Branches flow `feature/*` → `develop` → `main`. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

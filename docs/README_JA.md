@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="../images/logo.png" alt="Jarvish" width="160" />
+<img src="../images/symbol.svg" alt="Jarvish" width="100" />
 
-# Jarvish
+# jarvis-shell
 
 **すべてを記憶し、自然言語で答えるシェル。**
 
@@ -30,9 +30,9 @@
 コマンドと自然言語を同じプロンプトにそのまま打て、ターミナルに流れたものはすべて残ります。
 
 ```bash
-$ docker ps | ai "コンテナ ID とイメージ名を JSON で出して"
-$ cargo build            # 失敗すると、聞く前に Jarvish が stderr を読んで原因と修正案を出す
-$ 昨日のリンカエラー、何て言ってたっけ？
+docker ps | ai "コンテナ ID とイメージ名を JSON で出して"
+cargo build            # 失敗すると、聞く前に Jarvish が stderr を読んで原因と修正案を出す
+昨日のリンカエラー、何て言ってたっけ？
 ```
 
 ## 30 秒で試す
@@ -129,38 +129,6 @@ starship = true
 | 自己更新（`update`、`update --check`、`--local`） | [UPDATING_JA.md](UPDATING_JA.md) |
 | アーキテクチャ | [ARCHITECTURE_JA.md](ARCHITECTURE_JA.md) |
 | 変更履歴 | [CHANGELOG.md](CHANGELOG.md) |
-
-## 仕組み
-
-```mermaid
-graph LR
-    U(["You"]) --> E["Line Editor<br/>(reedline)"]
-    E --> X["Execution Engine<br/>builtins · PTY · I/O tee"]
-    X --> B[("Black Box<br/>SQLite + zstd blobs")]
-    X --> A["AI Brain<br/>classifier · agent loop · tools"]
-    A --> B
-```
-
-分離された 4 つのコンポーネントで構成されています。Line Editor、Execution Engine（すべてのバイトをターミナルとメモリの両方に tee する）、Black Box（ローカルのコンテンツアドレッサブルストレージ）、AI Brain（意図分類器とツール呼び出しエージェント）。詳細は [ARCHITECTURE_JA.md](ARCHITECTURE_JA.md) を参照してください。
-
-## ロードマップ
-
-- [ ] Ollama / OpenAI 互換エンドポイント経由のローカルモデル対応
-- [ ] `recall`：Black Box の全文検索
-- [ ] `fix`：直前の失敗コマンドをワンキーで修復
-- [ ] `AGENTS.md` / `CLAUDE.md` からのプロジェクトコンテキスト読み込み
-- [ ] Linux パッケージ（`.deb`、AUR、nix）
-
-アイデアがあれば [Issue を開いてください](https://github.com/tominaga-h/jarvis-shell/issues)。
-
-## 開発
-
-```bash
-make check          # fmt + check + clippy + test（CI と同じ）
-make install-hooks  # 上記を実行する pre-push フック
-```
-
-ブランチは `feature/*` → `develop` → `main` の流れです。[CONTRIBUTING.md](../CONTRIBUTING.md) を参照してください。
 
 ## ライセンス
 
