@@ -1,6 +1,6 @@
 //! 単一コマンドのパース
 
-use super::redirects::parse_redirect;
+use super::redirects::{parse_redirect, takes_target};
 use super::{ParseError, Redirect, SimpleCommand};
 
 /// トークンのスライスからリダイレクトを抽出し、SimpleCommand を構築する。
@@ -10,12 +10,13 @@ pub(super) fn parse_simple_command(tokens: &[String]) -> Result<SimpleCommand, P
     let mut iter = tokens.iter().peekable();
 
     while let Some(token) = iter.next() {
-        let target = match token.as_str() {
-            ">>" | ">" | "<" => iter.next().cloned(),
-            _ => None,
+        let target = if takes_target(token) {
+            iter.next().cloned()
+        } else {
+            None
         };
-        if let Some(redirect) = parse_redirect(token, target)? {
-            redirects.push(redirect);
+        if let Some(parsed) = parse_redirect(token, target)? {
+            redirects.extend(parsed);
         } else {
             args.push(token.clone());
         }

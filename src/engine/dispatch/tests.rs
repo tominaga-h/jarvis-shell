@@ -521,3 +521,68 @@ fn complete_help_still_works_through_command_list() {
     assert!(result.stdout.contains("complete"));
     assert!(result.stdout.contains("after"));
 }
+
+// ── fd リダイレクト（#98: `2>&1` が `&1` ファイルを作る不具合の回帰） ──
+
+#[test]
+#[serial]
+fn execute_stderr_to_stdout_does_not_create_ampersand_file() {
+    let _guard = CwdGuard::new();
+    let dir = tempfile::tempdir().unwrap();
+    env::set_current_dir(dir.path()).unwrap();
+
+    let result = execute("sh -c 'echo out; echo err >&2' 2>&1");
+    assert_eq!(result.exit_code, 0);
+    assert!(result.stdout.contains("out"));
+    assert!(result.stdout.contains("err"), "{:?}", result.stdout);
+    assert!(!dir.path().join("&1").exists());
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+}
+
+#[test]
+#[serial]
+fn execute_stderr_to_stdout_in_pipeline() {
+    let _guard = CwdGuard::new();
+    let dir = tempfile::tempdir().unwrap();
+    env::set_current_dir(dir.path()).unwrap();
+
+    let result = execute("sh -c 'echo out; echo err >&2' 2>&1 | cat");
+    assert_eq!(result.exit_code, 0);
+    assert!(result.stdout.contains("err"), "{:?}", result.stdout);
+    assert!(!dir.path().join("&1").exists());
+}
+
+#[test]
+#[serial]
+fn execute_ampersand_redirect_writes_both_to_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("both.txt");
+    let result = execute(&format!(
+        "sh -c 'echo out; echo err >&2' &> {}",
+        path.display()
+    ));
+    assert_eq!(result.exit_code, 0);
+    let contents = std::fs::read_to_string(&path).unwrap();
+    assert!(contents.contains("out") && contents.contains("err"));
+}
+
+#[test]
+#[serial]
+fn execute_stderr_file_redirect() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("err.txt");
+    let result = execute(&format!(
+        "sh -c 'echo out; echo err >&2' 2> {}",
+        path.display()
+    ));
+    assert_eq!(result.exit_code, 0);
+    assert_eq!(std::fs::read_to_string(&path).unwrap().trim(), "err");
+    assert!(result.stdout.contains("out"));
+}
+
+#[test]
+fn try_builtin_with_fd_redirect_returns_none() {
+    assert!(try_builtin("history 2>&1").is_none());
+    assert!(try_builtin("history 2> /tmp/jarvish_err.txt").is_none());
+    assert!(try_builtin("history &> /tmp/jarvish_both.txt").is_none());
+}

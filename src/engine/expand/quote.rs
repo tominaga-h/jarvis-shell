@@ -148,7 +148,18 @@ pub fn split_quoted_spans(input: &str) -> Result<Vec<(Token, std::ops::Range<usi
         // 演算子: 既存トークンを flush してから演算子を 1 トークンとして追加。
         // ただしコマンド置換 span 内ではここに到達しない（span は下で
         // アトミックに取り込まれるため）。
-        let op_len = operator_at(&chars, i);
+        // fd 付きリダイレクト（`2>` `2>&1` `&>` 等）はトークン先頭でのみ認識する
+        // （`foo2>x` は bash と同じく `foo2` `>` `x`）。通常の演算子より先に判定する。
+        let fd_len = if in_token {
+            0
+        } else {
+            fd_redirect_at(&chars, i)
+        };
+        let op_len = if fd_len > 0 {
+            fd_len
+        } else {
+            operator_at(&chars, i)
+        };
         if op_len > 0 {
             if in_token {
                 flush_token!(byte_offsets[i]);
@@ -330,6 +341,53 @@ fn operator_at(chars: &[char], i: usize) -> usize {
     let end = (i + 2).min(chars.len());
     let head: String = chars[i..end].iter().collect();
     operator_prefix_len(&head)
+}
+
+/// `chars[i..]` の先頭が fd 付きリダイレクト演算子なら長さを返す。なければ 0。
+///
+/// 対応: `1>` `1>>` `2>` `2>>`、`&>` `&>>`、dup 形式 `2>&1` `1>&2` `>&2` `>&1`
+/// （`N>&M` の N, M は 1 か 2 のみ）。dup 形式は直後が空白・EOF・演算子のときだけ
+/// 一致する（`>&file` のような形はここでは扱わない）。
+/// fd 1, 2 以外（`3>` 等）は対象外で、従来どおり単語 + `>` に分割される。
+///
+/// `operator_prefix_len` は補完系・alias 展開と共有しているため変更せず、
+/// 実行系トークナイザ専用の判定としてここに分けている。
+fn fd_redirect_at(chars: &[char], i: usize) -> usize {
+    let at = |k: usize| chars.get(i + k).copied();
+    // dup 形式の直後が境界（空白・EOF・演算子）か
+    let boundary_after = |len: usize| match chars.get(i + len) {
+        None => true,
+        Some(c) => c.is_whitespace() || operator_at(chars, i + len) > 0,
+    };
+    match at(0) {
+        Some('&') if at(1) == Some('>') => {
+            if at(2) == Some('>') {
+                3
+            } else {
+                2
+            }
+        }
+        Some('>') if at(1) == Some('&') && matches!(at(2), Some('1' | '2')) => {
+            if boundary_after(3) {
+                3
+            } else {
+                0
+            }
+        }
+        Some('1' | '2') if at(1) == Some('>') => match at(2) {
+            Some('>') => 3,
+            Some('&') if matches!(at(3), Some('1' | '2')) && boundary_after(4) => 4,
+            _ => 2,
+        },
+        _ => 0,
+    }
+}
+
+/// 値が fd 付きリダイレクト演算子トークン（[`fd_redirect_at`] が生成するもの）か。
+/// `try_builtin` など、トークン列に演算子が含まれるか判定する側が使う。
+pub(crate) fn is_fd_redirect_token(value: &str) -> bool {
+    let chars: Vec<char> = value.chars().collect();
+    !chars.is_empty() && fd_redirect_at(&chars, 0) == chars.len()
 }
 
 /// `s` の先頭が演算子トークンなら、そのバイト長を返す（なければ 0）。
@@ -578,6 +636,87 @@ mod tests {
         // `$VAR` は置換構文ではないので通常トークン（has_subst=false）。
         let toks = split_quoted("echo $VAR").unwrap();
         assert_eq!(toks, vec![t("echo", false), t("$VAR", false)]);
+    }
+
+    fn vals(input: &str) -> Vec<(String, bool)> {
+        split_quoted(input)
+            .unwrap()
+            .into_iter()
+            .map(|t| (t.value, t.quoted))
+            .collect()
+    }
+
+    fn plain(items: &[&str]) -> Vec<(String, bool)> {
+        items.iter().map(|s| (s.to_string(), false)).collect()
+    }
+
+    #[test]
+    fn fd_dup_stderr_to_stdout() {
+        assert_eq!(vals("cmd 2>&1"), plain(&["cmd", "2>&1"]));
+        assert_eq!(vals("cmd 2>&1 | cat"), plain(&["cmd", "2>&1", "|", "cat"]));
+        assert_eq!(vals("cmd 2>&1;ls"), plain(&["cmd", "2>&1", ";", "ls"]));
+    }
+
+    #[test]
+    fn fd_stderr_redirect_to_file() {
+        assert_eq!(vals("cmd 2>f"), plain(&["cmd", "2>", "f"]));
+        assert_eq!(vals("cmd 2> f"), plain(&["cmd", "2>", "f"]));
+        assert_eq!(vals("cmd 2>>f"), plain(&["cmd", "2>>", "f"]));
+        assert_eq!(vals("cmd 1>f"), plain(&["cmd", "1>", "f"]));
+        assert_eq!(vals("cmd 1>>f"), plain(&["cmd", "1>>", "f"]));
+    }
+
+    #[test]
+    fn fd_both_redirect() {
+        assert_eq!(vals("cmd &>f"), plain(&["cmd", "&>", "f"]));
+        assert_eq!(vals("cmd &>>f"), plain(&["cmd", "&>>", "f"]));
+    }
+
+    #[test]
+    fn fd_stdout_to_stderr() {
+        assert_eq!(vals("cmd >&2"), plain(&["cmd", ">&2"]));
+        assert_eq!(vals("cmd 1>&2"), plain(&["cmd", "1>&2"]));
+        assert_eq!(vals("cmd >&1"), plain(&["cmd", ">&1"]));
+    }
+
+    #[test]
+    fn fd_redirect_only_at_token_start() {
+        // トークン途中の数字は単語の一部（bash と同じ）
+        assert_eq!(vals("foo2>x"), plain(&["foo2", ">", "x"]));
+        assert_eq!(vals("echo a2>&1"), plain(&["echo", "a2", ">", "&1"]));
+    }
+
+    #[test]
+    fn fd_unsupported_fd_keeps_old_behavior() {
+        assert_eq!(vals("cmd 3>x"), plain(&["cmd", "3", ">", "x"]));
+        assert_eq!(vals("cmd 12>x"), plain(&["cmd", "12", ">", "x"]));
+    }
+
+    #[test]
+    fn fd_quoted_stays_literal() {
+        assert_eq!(
+            vals("echo '2>&1'"),
+            vec![("echo".to_string(), false), ("2>&1".to_string(), true)]
+        );
+    }
+
+    #[test]
+    fn and_operator_unaffected_by_ampersand_redirect() {
+        assert_eq!(vals("a && b"), plain(&["a", "&&", "b"]));
+        assert_eq!(vals("a&&b"), plain(&["a", "&&", "b"]));
+        assert_eq!(vals("a &>f && b"), plain(&["a", "&>", "f", "&&", "b"]));
+    }
+
+    #[test]
+    fn is_fd_redirect_token_recognizes_generated_tokens() {
+        for t in [
+            "2>", "2>>", "1>", "1>>", "2>&1", "1>&2", ">&2", ">&1", "&>", "&>>",
+        ] {
+            assert!(is_fd_redirect_token(t), "{t}");
+        }
+        for t in ["", "2", ">", "&&", "3>", "echo", "2>&3"] {
+            assert!(!is_fd_redirect_token(t), "{t}");
+        }
     }
 
     #[test]
