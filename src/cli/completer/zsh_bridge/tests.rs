@@ -2266,3 +2266,59 @@ fn integration_ls_tilde_slash_suggests_home_entries() {
         "expected home entry among {candidates:?}"
     );
 }
+
+#[test]
+fn parse_capture_line_strips_space_suffix_and_appends_whitespace() {
+    // `compadd -S ' '` の接尾辞空白は value から除き append_whitespace で表す。
+    let c = parse_capture_line("feature-branch ").expect("candidate");
+    assert_eq!(c.value, "feature-branch");
+    assert!(c.append_whitespace);
+}
+
+#[test]
+fn parse_capture_line_space_suffix_with_description() {
+    let c = parse_capture_line("main  -- latest commit").expect("candidate");
+    assert_eq!(c.value, "main");
+    assert_eq!(c.description.as_deref(), Some("latest commit"));
+    assert!(c.append_whitespace);
+}
+
+#[test]
+fn parse_capture_line_space_suffix_overrides_no_space_rune() {
+    // 末尾が `/` でも接尾辞空白が明示されていれば空白を入れる。
+    let c = parse_capture_line("dir/ ").expect("candidate");
+    assert_eq!(c.value, "dir/");
+    assert!(c.append_whitespace);
+}
+
+#[test]
+fn parse_capture_line_keeps_escaped_trailing_space() {
+    // `\ ` はファイル名の一部なので残す。
+    let c = parse_capture_line(r"name\ ").expect("candidate");
+    assert_eq!(c.value, "name ");
+}
+
+#[test]
+fn parse_capture_line_only_spaces_yields_none() {
+    assert!(parse_capture_line("   ").is_none());
+}
+
+#[test]
+fn trim_unescaped_trailing_spaces_table() {
+    let cases: &[(&str, &str, bool)] = &[
+        ("abc", "abc", false),
+        ("abc ", "abc", true),
+        ("abc   ", "abc", true),
+        (r"abc\ ", r"abc\ ", false),
+        (r"abc\  ", r"abc\ ", true),
+        (r"abc\\ ", r"abc\\", true),
+        ("", "", false),
+    ];
+    for (input, expected, trimmed) in cases {
+        assert_eq!(
+            trim_unescaped_trailing_spaces(input),
+            (*expected, *trimmed),
+            "input: {input:?}"
+        );
+    }
+}
