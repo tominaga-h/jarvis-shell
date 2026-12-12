@@ -1,5 +1,6 @@
 pub mod blob;
 pub mod cd_history;
+pub mod cleanup;
 mod context;
 mod database;
 pub mod history;

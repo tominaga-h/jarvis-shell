@@ -110,7 +110,7 @@ fn log_dir() -> PathBuf {
 
 /// ログシステムを初期化する。
 ///
-/// - ログレベルは `JARVISH_LOG` 環境変数で制御（デフォルト: `debug`）
+/// - ログレベルは `JARVISH_LOG` 環境変数で制御（デフォルト: `info`）
 /// - ログファイルは日次ローテーション（JST基準）で出力
 /// - `log_dir_override` が `Some` の場合はそのパスに、`None` の場合は
 ///   `XDG_DATA_HOME/jarvish/logs/` に出力
@@ -153,9 +153,9 @@ pub fn init_logging(
     // 非ブロッキング書き込み用のワーカーを作成
     let (non_blocking, guard) = tracing_appender::non_blocking(writer);
 
-    // JARVISH_LOG 環境変数でログレベルを制御（デフォルト: debug）
+    // JARVISH_LOG 環境変数でログレベルを制御（デフォルト: info）
     let env_filter =
-        EnvFilter::try_from_env("JARVISH_LOG").unwrap_or_else(|_| EnvFilter::new("debug"));
+        EnvFilter::try_from_env("JARVISH_LOG").unwrap_or_else(|_| EnvFilter::new("info"));
 
     // サブスクライバーを構成して設定
     fmt()

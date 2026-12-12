@@ -60,7 +60,15 @@ commands = [                      # シェル起動時に順次実行するコ�
     "echo 'Welcome to jarvish!'",
     "export JAVA_HOME=/usr/lib/jvm/default",
 ]
+
+[cleanup]
+enabled = true                    # 起動時クリーンアップをバックグラウンドで実行（24 時間に 1 回まで）
+log_retention_days = 14           # この日数より古いログファイルを削除（0 で削除しない）
+blob_success_retention_days = 30  # 成功コマンド（exit 0）の出力 blob をこの日数後に削除（0 で削除しない）
+blob_failure_retention_days = 365 # 失敗コマンドの出力 blob をこの日数後に削除（0 で削除しない）
 ```
+
+クリーンアップはコマンド履歴の行は削除せず、保存された stdout/stderr の blob のみを削除する。複数の行から参照される blob は、参照する全ての行が期限切れになるまで残る。ログの既定レベルは `info`。詳細ログは `JARVISH_LOG=debug` で有効にする。
 
 #### AI プロバイダ設定
 
