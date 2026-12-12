@@ -118,7 +118,10 @@ impl CompletionProvider for CarapaceProvider {
         args.extend(spans.iter().cloned());
 
         let envs = [("CARAPACE_LENIENT".to_string(), "1".to_string())];
-        let stdout = run_external_capped(&binary, &args, &envs, timeout)?;
+        // macOS では carapace の DetermineShell() 無限ループ回避のため zsh 経由で起動する
+        // （詳細は `launch.rs` 参照）。
+        let (program, args) = super::launch::launch_command(&binary, args);
+        let stdout = run_external_capped(&program, &args, &envs, timeout)?;
 
         let export: CarapaceExport = serde_json::from_str(&stdout).ok()?;
         candidates::convert_export(export)

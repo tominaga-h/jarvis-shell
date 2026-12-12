@@ -3,6 +3,7 @@
 mod binary;
 mod candidates;
 mod core;
+mod launch;
 mod parsing;
 #[cfg(test)]
 mod tests;

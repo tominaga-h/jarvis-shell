@@ -69,7 +69,15 @@ pub(crate) fn zsh_escape_span(span: &str) -> Option<String> {
     }
 
     let mut out = String::with_capacity(span.len());
-    for ch in span.chars() {
+    for (i, ch) in span.chars().enumerate() {
+        // 先頭の `~` はエスケープしない（`provider.rs` の `escape_for_insert` と
+        // 同じ規則）。`\~/` にすると内側 zsh がチルダ展開せず、カレント直下の
+        // `~` という名前のディレクトリを探して候補ゼロになる（`ls ~/` で補完が
+        // 出ない不具合の一因）。
+        if i == 0 && ch == '~' {
+            out.push(ch);
+            continue;
+        }
         if ZSH_SPECIAL_CHARS.contains(&ch) {
             out.push('\\');
         }
