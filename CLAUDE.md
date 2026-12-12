@@ -25,6 +25,7 @@ CI mirrors `make check`: `cargo fmt --check`, `cargo check --all-targets`, `carg
 
 - After a PR is merged into `main`, merge `main` back into `develop` and push.
 - Parallel Claude sessions must each use their own `git worktree` — never switch branches in a shared working tree.
+- At session start, check whether another Claude session is already working in this same path (e.g. `ListAgents`). If one is, do not work in this directory: create a `git worktree` (e.g. `EnterWorktree`) and work there.
 
 ### Release
 
