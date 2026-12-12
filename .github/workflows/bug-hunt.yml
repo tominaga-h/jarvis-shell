@@ -1,0 +1,80 @@
+name: Bug Hunt
+
+# 週 1 回、ソースコードを読んでバグを探し、GitHub Issue として起票する。
+# 修正は行わない（修正は auto-improve.yml が auto-ok ラベル付き Issue を消化する）。
+# 手順・ガードレールは .github/claude/bug-hunt.md を参照。
+
+on:
+  schedule:
+    - cron: "0 0 * * 4" # 毎週木曜 09:00 JST
+  workflow_dispatch:
+    inputs:
+      area:
+        description: "対象エリア番号 (1-12)。空なら ISO 週番号でローテーション"
+        required: false
+        default: ""
+
+concurrency:
+  group: claude-automation
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  bug-hunt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      issues: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: develop
+          fetch-depth: 0
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Cache cargo registry & build
+        uses: Swatinem/rust-cache@v2
+
+      - name: Warm up build
+        run: cargo test --all-targets --no-run
+
+      - name: Ensure labels exist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh label create bug-hunt     --color 5319e7 --description "Found by the weekly bug-hunt workflow" --force
+          gh label create auto-ok      --color 0e8a16 --description "auto-improve may implement this issue" --force
+          gh label create needs-triage --color fbca04 --description "Needs human judgement before work" --force
+
+      - name: Select target area
+        id: area
+        run: |
+          AREA="${{ github.event.inputs.area }}"
+          if [ -z "$AREA" ]; then
+            WEEK=$(date -u +%V)
+            AREA=$(( (10#$WEEK % 12) + 1 ))
+          fi
+          echo "number=$AREA" >> "$GITHUB_OUTPUT"
+          echo "Target area: $AREA"
+
+      - uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          prompt: |
+            REPO: ${{ github.repository }}
+            TARGET_AREA: ${{ steps.area.outputs.number }}
+            RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+            .github/claude/bug-hunt.md を読み、その手順とルールに厳密に従って作業すること。
+          claude_args: |
+            --model claude-opus-5-5
+            --max-turns 120
+            --allowedTools "Read,Glob,Grep,Edit,Write,Bash(cargo test:*),Bash(cargo check:*),Bash(cargo clippy:*),Bash(git log:*),Bash(git diff:*),Bash(git show:*),Bash(git status:*),Bash(gh issue list:*),Bash(gh issue view:*),Bash(gh issue create:*),Bash(gh search issues:*)"

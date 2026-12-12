@@ -1,0 +1,99 @@
+name: Auto Improve
+
+# 週 1 回、auto-ok ラベル付き Issue を 1 件実装し、develop 向け PR を作成する。
+# マージ・タグ・リリースは行わない（人間がレビューしてマージする）。
+# 手順・ガードレールは .github/claude/auto-improve.md を参照。
+
+on:
+  schedule:
+    - cron: "0 0 * * 1" # 毎週月曜 09:00 JST
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: "対象 Issue 番号。空なら auto-ok ラベル付きの最古の Issue"
+        required: false
+        default: ""
+
+concurrency:
+  group: claude-automation
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  auto-improve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+      id-token: write
+    steps:
+      - name: Select target issue
+        id: target
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          INPUT_ISSUE: ${{ github.event.inputs.issue }}
+        run: |
+          # 未マージの自動 PR が残っていれば、レビュー待ちを積み増さないようスキップする
+          OPEN=$(gh pr list --state open --base develop --json headRefName \
+            --jq '[.[] | select(.headRefName | startswith("feature/auto-issue-"))] | length')
+          if [ -z "$INPUT_ISSUE" ] && [ "$OPEN" -gt 0 ]; then
+            echo "Open auto-improve PR exists ($OPEN). Skipping."
+            echo "number=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [ -n "$INPUT_ISSUE" ]; then
+            NUM="$INPUT_ISSUE"
+          else
+            NUM=$(gh issue list --state open --label auto-ok --limit 100 --json number,labels \
+              --jq '[.[] | select([.labels[].name] | index("needs-triage") | not) | .number] | sort | .[0] // empty')
+          fi
+
+          if [ -z "$NUM" ]; then
+            echo "No auto-ok issue. Nothing to do."
+          else
+            # 数値以外は拒否（プロンプトに直接埋め込むため）
+            case "$NUM" in (*[!0-9]*) echo "Invalid issue number: $NUM"; exit 1;; esac
+            echo "Target issue: #$NUM"
+          fi
+          echo "number=$NUM" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        if: steps.target.outputs.number != ''
+        with:
+          ref: develop
+          fetch-depth: 0
+
+      - name: Install Rust toolchain
+        if: steps.target.outputs.number != ''
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache cargo registry & build
+        if: steps.target.outputs.number != ''
+        uses: Swatinem/rust-cache@v2
+
+      - name: Warm up build
+        if: steps.target.outputs.number != ''
+        run: cargo test --all-targets --no-run
+
+      - uses: anthropics/claude-code-action@v1
+        if: steps.target.outputs.number != ''
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          prompt: |
+            REPO: ${{ github.repository }}
+            ISSUE_NUMBER: ${{ steps.target.outputs.number }}
+            RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+            .github/claude/auto-improve.md を読み、その手順とルールに厳密に従って作業すること。
+          claude_args: |
+            --model claude-sonnet-5-5
+            --max-turns 150
+            --allowedTools "Read,Glob,Grep,Edit,Write,Bash(cargo:*),Bash(make check),Bash(bash githooks/pre-push.sh:*),Bash(git log:*),Bash(git diff:*),Bash(git show:*),Bash(git status:*),Bash(git switch -c feature/auto-issue-:*),Bash(git add:*),Bash(git commit:*),Bash(git push -u origin feature/auto-issue-:*),Bash(gh issue view:*),Bash(gh issue comment:*),Bash(gh issue edit:*),Bash(gh pr create:*),Bash(gh pr list:*)"
