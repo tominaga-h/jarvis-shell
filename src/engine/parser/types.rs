@@ -9,6 +9,14 @@ pub enum Redirect {
     StdoutAppend(String),
     /// `< file` — stdin をファイルから読み込み
     StdinFrom(String),
+    /// `2> file` — stderr を上書き
+    StderrOverwrite(String),
+    /// `2>> file` — stderr に追記
+    StderrAppend(String),
+    /// `2>&1` — stderr を現在の stdout へ向ける
+    StderrToStdout,
+    /// `1>&2` / `>&2` — stdout を現在の stderr へ向ける
+    StdoutToStderr,
 }
 
 /// パイプラインの 1 セグメント（単一コマンド）

@@ -39,10 +39,10 @@ pub fn try_builtin(input: &str) -> Option<CommandResult> {
         return Some(CommandResult::success(String::new()));
     }
 
-    if tokens
-        .iter()
-        .any(|t| matches!(t.value.as_str(), "|" | ">" | ">>" | "<" | "&&" | "||" | ";"))
-    {
+    if tokens.iter().any(|t| {
+        matches!(t.value.as_str(), "|" | ">" | ">>" | "<" | "&&" | "||" | ";")
+            || (!t.quoted && expand::is_fd_redirect_token(&t.value))
+    }) {
         debug!(
             command = %first_word,
             "try_builtin: contains pipe/redirect/connector, deferring to execute()"

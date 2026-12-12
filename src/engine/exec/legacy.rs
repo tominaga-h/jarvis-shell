@@ -11,9 +11,9 @@ use tracing::debug;
 
 use crate::engine::io::tee_to_terminal;
 use crate::engine::job_control::{job_control_enabled, pre_exec_setpgid, TerminalForegroundGuard};
-use crate::engine::parser::{Redirect, SimpleCommand};
+use crate::engine::parser::SimpleCommand;
 use crate::engine::pty::create_capture_pair;
-use crate::engine::redirect::{find_stdin_redirect, find_stdout_redirect};
+use crate::engine::redirect::{find_stdin_redirect, resolve_output_redirects};
 use crate::engine::{CommandResult, LoopAction};
 
 /// レガシー方式で単一コマンドを実行する（リダイレクト対応、PTY セッションのフォールバック）。
@@ -51,27 +51,12 @@ pub(super) fn run_single_command_legacy(simple: &SimpleCommand) -> CommandResult
         Err(e) => return e,
     };
 
-    // リダイレクト: stdout
-    let has_stdout_redirect = simple
-        .redirects
-        .iter()
-        .any(|r| matches!(r, Redirect::StdoutOverwrite(_) | Redirect::StdoutAppend(_)));
-
-    let final_stdout: Stdio = if has_stdout_redirect {
-        match find_stdout_redirect(&simple.redirects) {
-            Some(file) => {
-                drop(stdout_writer);
-                file.into()
-            }
-            None => {
-                let msg = "jarvish: internal error: stdout redirect not found\n".to_string();
-                eprint!("{msg}");
-                return CommandResult::error(msg, 1);
-            }
-        }
-    } else {
-        stdout_writer
-    };
+    // リダイレクト: stdout / stderr（左から順に適用）
+    let (final_stdout, final_stderr) =
+        match resolve_output_redirects(&simple.redirects, stdout_writer, stderr_writer) {
+            Ok(pair) => pair,
+            Err(e) => return e,
+        };
 
     // ジョブ制御: 子を独立プロセスグループに分離し、Ctrl+C が jarvish 本体に
     // 届かないようにする。テストビルド / 非 tty では無効化される。
@@ -83,7 +68,7 @@ pub(super) fn run_single_command_legacy(simple: &SimpleCommand) -> CommandResult
             .args(&args)
             .stdin(final_stdin)
             .stdout(final_stdout)
-            .stderr(stderr_writer);
+            .stderr(final_stderr);
 
         if enable_job_control {
             // pgid == 0: 子自身の pid を pgid とする新規プロセスグループを作る。
