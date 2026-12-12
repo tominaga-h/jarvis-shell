@@ -21,7 +21,7 @@ CI mirrors `make check`: `cargo fmt --check`, `cargo check --all-targets`, `carg
 
 ## Git Flow
 
-`feature/*` → `develop` → `main` (PRs target `main`)
+`feature/*` → `develop` → `main` (PRs target `develop`, not `main`)
 
 - After a PR is merged into `main`, merge `main` back into `develop` and push.
 - Parallel Claude sessions must each use their own `git worktree` — never switch branches in a shared working tree.
