@@ -3,6 +3,15 @@
 このプロジェクトに対するすべての注目すべき変更を記録します。
 フォーマットは [Keep a Changelog](https://keepachangelog.com/ja/1.1.0/) に基づいています。
 
+## [Unreleased]
+
+### Changed
+
+- README を全面刷新。HTML ヘッダ（ロゴ・バッジ・ナビ）、30 秒で試せる導線、差別化機能 5 点、競合比較表、ロードマップに絞り、401 行から約 200 行に短縮
+- 設定・補完・rc.jsh・自己更新・アーキテクチャの詳細ドキュメントを README から `docs/` へ分離（`CONFIGURATION.md` / `COMPLETION.md` / `RC.md` / `UPDATING.md` / `ARCHITECTURE.md` と各 `_JA.md`）
+- 開発者向け手順を `CONTRIBUTING.md` として独立
+- `docs/README_JA.md` を英語版と同じ構成に刷新
+
 ## [v2.0.0](https://github.com/tominaga-h/jarvis-shell/releases/tag/v2.0.0) - 2026-08-09
 
 ### Added

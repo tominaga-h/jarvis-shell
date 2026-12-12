@@ -29,7 +29,7 @@ pub(in crate::shell) const TEMPLATE: &str = r#"# jarvish rc.jsh — startup scri
 # export EDITOR="nvim"
 #
 # ── complete: register a fish-style completion for your own command ──
-# (see the "Custom Completions" section of the README for the full
+# (see docs/COMPLETION.md, "Custom Completions", for the full
 # flag reference: -c/-s/-l/-a/-d/-n)
 # complete -c mycmd -s v -l verbose -d 'Verbose output'
 #

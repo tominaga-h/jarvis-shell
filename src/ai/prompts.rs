@@ -46,10 +46,19 @@ Important guidelines:
 - Address the user as "sir" occasionally.
 
 ### About Jarvish
-Here is the official documentation/README for Jarvish, the shell you are integrated into:
+Here is the official documentation for Jarvish, the shell you are integrated into.
+It consists of the README followed by the detailed reference docs (configuration, completion, rc.jsh, self-update):
 
 "#,
-    include_str!("../../README.md")
+    include_str!("../../README.md"),
+    "\n\n---\n\n",
+    include_str!("../../docs/CONFIGURATION.md"),
+    "\n\n---\n\n",
+    include_str!("../../docs/COMPLETION.md"),
+    "\n\n---\n\n",
+    include_str!("../../docs/RC.md"),
+    "\n\n---\n\n",
+    include_str!("../../docs/UPDATING.md")
 );
 
 /// AI パイプ用システムプロンプト（`cmd | ai "指示"` で使用）
