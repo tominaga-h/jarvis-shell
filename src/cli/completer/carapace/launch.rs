@@ -23,6 +23,9 @@ use std::path::{Path, PathBuf};
 const ANCESTOR_SHELL: &str = "/bin/zsh";
 
 /// zsh に渡すスクリプト。位置引数（carapace 本体 + 引数）をそのまま実行する。
+// 非 macOS では launch_command から呼ばれないが、ラッパーの単体テストは
+// 全プラットフォームで走らせるため残す。
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 const WRAPPER_SCRIPT: &str = r#""$@"; exit $?"#;
 
 /// carapace を起動するプログラムと引数列を返す。
@@ -43,6 +46,7 @@ pub(super) fn launch_command(carapace: &Path, args: Vec<String>) -> (PathBuf, Ve
 ///
 /// `-c` の直後の引数は `$0` になるため `"zsh"` を置き、carapace 本体以降を
 /// `$@` として渡す（引数はクォート解釈されずにそのまま渡る）。
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn wrap_with_shell(shell: &Path, carapace: &Path, args: Vec<String>) -> (PathBuf, Vec<String>) {
     let mut wrapped = vec![
         "-fc".to_string(),
