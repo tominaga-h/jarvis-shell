@@ -4,7 +4,7 @@
 
 # jarvis-shell
 
-**You can input commands and natural language in a single prompt.**
+**Commands and natural language, in the same prompt.**
 
 <p>
   <a href="https://crates.io/crates/jarvish"><img src="https://img.shields.io/crates/v/jarvish?logo=rust&color=orange" alt="crates.io" /></a>
@@ -17,7 +17,7 @@
   <a href="#what-makes-it-different"><b>Features</b></a> ·
   <a href="#comparison"><b>Comparison</b></a> ·
   <a href="#configuration"><b>Docs</b></a> ·
-  <a href="docs/README_JA.md"><b>日本語</b></a>
+  <a href="docs/ja/README.md"><b>日本語</b></a>
 </p>
 
 <img src="images/demo.gif" alt="Jarvish demo" width="800" />

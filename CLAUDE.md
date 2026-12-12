@@ -29,7 +29,7 @@ make install-hooks  # pre-push hook を入れる
 
 - sandbox 環境で `cargo build` / `cargo test` / `cargo check` を実行しない。
 - 実装と同時にテストを書く。`make check` が全部通るまでマージしない。
-- 設定値を変えたら、ソースのコメント・`README.md`・`docs/README_JA.md`・`source` ビルトインの出力をすべて更新する。
+- 設定値を変えたら、ソースのコメント・`README.md`・`docs/ja/README.md`・`source` ビルトインの出力をすべて更新する。
 - `docs/` 配下の Markdown ファイル名はすべて大文字（例: `OVERVIEW.md`）。
 
 ## Invariants（崩さないこと）
