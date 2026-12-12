@@ -479,3 +479,28 @@ fn default_template_contains_startup_section() {
     let content = std::fs::read_to_string(&path).unwrap();
     assert!(content.contains("[startup]"));
 }
+
+#[test]
+fn cleanup_defaults() {
+    let config = load_from_str("");
+    assert!(config.cleanup.enabled);
+    assert_eq!(config.cleanup.log_retention_days, 14);
+    assert_eq!(config.cleanup.blob_success_retention_days, 30);
+    assert_eq!(config.cleanup.blob_failure_retention_days, 365);
+}
+
+#[test]
+fn parse_cleanup_section() {
+    let toml = r#"
+[cleanup]
+enabled = false
+log_retention_days = 7
+blob_success_retention_days = 0
+"#;
+    let config = load_from_str(toml);
+    assert!(!config.cleanup.enabled);
+    assert_eq!(config.cleanup.log_retention_days, 7);
+    assert_eq!(config.cleanup.blob_success_retention_days, 0);
+    // 未指定の項目は既定値
+    assert_eq!(config.cleanup.blob_failure_retention_days, 365);
+}

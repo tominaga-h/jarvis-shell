@@ -31,7 +31,7 @@ jarvish の開発サイクル・コーディング規約・デバッグ方法（
 
 ## Configuration
 
-- ユーザー設定: `~/.config/jarvish/config.toml`（初回起動時に自動生成）。セクションは `[ai]`、`[alias]`、`[export]`、`[prompt]`、`[completion]`、`[startup]`。
+- ユーザー設定: `~/.config/jarvish/config.toml`（初回起動時に自動生成）。セクションは `[ai]`、`[alias]`、`[export]`、`[prompt]`、`[completion]`、`[startup]`、`[cleanup]`。
 - 起動スクリプト: `~/.config/jarvish/rc.jsh`（初回の対話起動時にコメント付きテンプレートを生成。`[startup].commands` より先に実行される）。
 
 ## Debugging Completion

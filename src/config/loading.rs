@@ -38,6 +38,10 @@ impl JarvishConfig {
                         completion_external_timeout_ms = config.completion.external_timeout_ms,
                         completion_external_zsh_daemon = config.completion.external_zsh_daemon,
                         startup_commands = config.startup.commands.len(),
+                        cleanup_enabled = config.cleanup.enabled,
+                        cleanup_log_retention_days = config.cleanup.log_retention_days,
+                        cleanup_blob_success_retention_days = config.cleanup.blob_success_retention_days,
+                        cleanup_blob_failure_retention_days = config.cleanup.blob_failure_retention_days,
                         "Config loaded successfully"
                     );
                     config

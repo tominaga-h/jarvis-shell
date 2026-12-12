@@ -128,6 +128,8 @@ pub struct Shell {
     restart_requested: Arc<AtomicBool>,
     /// 起動時に実行するコマンドのリスト（config.toml の `[startup]` セクション）
     startup_commands: Vec<String>,
+    /// 起動時クリーンアップ設定（config.toml の `[cleanup]` セクション）
+    cleanup_config: crate::config::CleanupConfig,
     /// `--rcfile` / `--no-rc` CLI オプション。rc.jsh の
     /// 読み込みを `run()` / `run_command()` の両方から解決するために保持する。
     rc_options: RcOptions,

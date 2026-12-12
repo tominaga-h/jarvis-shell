@@ -108,8 +108,10 @@ impl Shell {
 
         // [startup] を反映（再実行はしない、値の更新のみ）
         self.startup_commands = config.startup.commands.clone();
+        // [cleanup] を反映（次回起動時のクリーンアップから有効）
+        self.cleanup_config = config.cleanup.clone();
 
-        // サマリー出力（config.toml のセクション順: ai, alias, export, prompt, completion, startup）
+        // サマリー出力（config.toml のセクション順: ai, alias, export, prompt, completion, startup, cleanup）
         let ai_base_url = config
             .ai
             .base_url
@@ -153,7 +155,11 @@ impl Shell {
              {}\
              \x20\x20 external_timeout_ms: {}\n\
              \x20\x20 external_zsh_daemon: {}\n\
-             \x20 [startup]  {} {}\n",
+             \x20 [startup]  {} {}\n\
+             \x20 [cleanup]  enabled: {}\n\
+             \x20\x20 log_retention_days: {}\n\
+             \x20\x20 blob_success_retention_days: {}\n\
+             \x20\x20 blob_failure_retention_days: {}\n",
             path.display(),
             config.ai.provider.as_str(),
             config.ai.model,
@@ -199,6 +205,10 @@ impl Shell {
             } else {
                 "commands"
             },
+            config.cleanup.enabled,
+            config.cleanup.log_retention_days,
+            config.cleanup.blob_success_retention_days,
+            config.cleanup.blob_failure_retention_days,
         );
         print!("{summary}");
 
