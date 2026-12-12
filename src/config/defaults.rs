@@ -60,6 +60,14 @@ impl super::JarvishConfig {
 [startup]
 # シェル起動時に順次実行するコマンド（-c オプション実行時はスキップ）
 # commands = ["echo 'Welcome to jarvish!'", "export JAVA_HOME=/usr/lib/jvm/default"]
+
+[cleanup]
+# 起動時に古いログと Black Box の出力 blob をバックグラウンドで削除する（24 時間に 1 回まで）。
+# 日数に 0 を指定すると、その項目は削除しない。コマンド履歴（行）自体は削除しない。
+# enabled = true
+# log_retention_days = 14            # ログファイルの保持日数
+# blob_success_retention_days = 30   # 成功コマンド（exit 0）の出力 blob の保持日数
+# blob_failure_retention_days = 365  # 失敗コマンドの出力 blob の保持日数
 "#;
 
         if let Some(parent) = path.parent() {

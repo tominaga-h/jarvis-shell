@@ -38,6 +38,12 @@
 //!
 //! [startup]
 //! commands = ["echo 'Welcome to jarvish!'", "export JAVA_HOME=/usr/lib/jvm/default"]
+//!
+//! [cleanup]
+//! enabled = true                    # 起動時の自動クリーンアップ（24 時間に 1 回まで）
+//! log_retention_days = 14           # ログの保持日数（0 で削除しない）
+//! blob_success_retention_days = 30  # 成功コマンド出力 blob の保持日数（0 で削除しない）
+//! blob_failure_retention_days = 365 # 失敗コマンド出力 blob の保持日数（0 で削除しない）
 //! ```
 
 mod defaults;
@@ -48,6 +54,6 @@ mod types;
 mod tests;
 
 pub use types::{
-    default_api_key_env_for, default_base_url_for, default_max_tokens_for, AiConfig,
+    default_api_key_env_for, default_base_url_for, default_max_tokens_for, AiConfig, CleanupConfig,
     CompletionConfig, ExternalSetting, JarvishConfig, PromptConfig, StartupConfig,
 };

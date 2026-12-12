@@ -60,7 +60,15 @@ commands = [                      # Commands to run on shell startup (skipped wi
     "echo 'Welcome to jarvish!'",
     "export JAVA_HOME=/usr/lib/jvm/default",
 ]
+
+[cleanup]
+enabled = true                    # Run the startup cleanup in the background (at most once per 24 hours)
+log_retention_days = 14           # Delete log files older than this many days (0 = keep forever)
+blob_success_retention_days = 30  # Delete output blobs of successful commands (exit 0) after this many days (0 = keep forever)
+blob_failure_retention_days = 365 # Delete output blobs of failed commands after this many days (0 = keep forever)
 ```
+
+The cleanup never deletes command history rows, only their stored stdout/stderr blobs. A blob shared by several rows is kept until every row referencing it has expired. Logs default to the `info` level; set `JARVISH_LOG=debug` for verbose logging.
 
 #### AI provider settings
 

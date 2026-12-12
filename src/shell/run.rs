@@ -89,6 +89,20 @@ impl Shell {
         // バックグラウンドでバージョンチェックを実行（24時間キャッシュ付き）
         let update_check = tokio::spawn(crate::cli::update_check::check_for_update_notification());
 
+        // バックグラウンドで古いログ・blob を削除（24時間に1回、プロンプトは待たない）。
+        // 失敗はログにのみ記録し、ユーザーには表示しない。
+        if self.interactive {
+            let cfg = self.cleanup_config.clone();
+            tokio::task::spawn_blocking(move || {
+                let data_dir = crate::storage::BlackBox::data_dir();
+                if let Err(e) =
+                    crate::storage::cleanup::run_if_due(&data_dir, &cfg, chrono::Utc::now())
+                {
+                    tracing::warn!(error = %e, "Startup cleanup failed");
+                }
+            });
+        }
+
         let mut repl_error = false;
         let mut action = LoopAction::Exit;
 

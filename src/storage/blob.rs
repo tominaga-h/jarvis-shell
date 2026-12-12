@@ -68,6 +68,24 @@ impl BlobStore {
         Ok(decompressed)
     }
 
+    /// ハッシュを指定して Blob ファイルを削除する。
+    /// ファイルが既に無い場合（別シェルとの競合など）は成功扱いとし、
+    /// 実際に削除したときだけ `true` を返す。
+    /// 不正な形式のハッシュ（パス区切りを含む等）は何もせず `false` を返す。
+    pub fn remove(&self, hash: &str) -> Result<bool> {
+        if hash.len() < 3 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Ok(false);
+        }
+        let blob_path = self.blob_path(hash);
+        match fs::remove_file(&blob_path) {
+            Ok(()) => Ok(true),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+            Err(e) => {
+                Err(e).with_context(|| format!("failed to remove blob: {}", blob_path.display()))
+            }
+        }
+    }
+
     /// SHA-256 ハッシュの16進文字列を計算する。
     fn sha256_hex(content: &str) -> String {
         let mut hasher = Sha256::new();

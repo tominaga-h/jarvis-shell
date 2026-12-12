@@ -20,6 +20,8 @@ pub struct JarvishConfig {
     pub completion: CompletionConfig,
     /// 起動時に実行するコマンド
     pub startup: StartupConfig,
+    /// 起動時の古いログ・Black Box blob の自動削除設定
+    pub cleanup: CleanupConfig,
 }
 
 /// AI 関連の設定
@@ -257,4 +259,31 @@ impl PartialEq<&str> for ExternalSetting {
 pub struct StartupConfig {
     /// シェル起動時に順次実行するコマンドのリスト
     pub commands: Vec<String>,
+}
+
+/// 起動時クリーンアップの設定。
+///
+/// 日数に `0` を指定すると、その項目の削除をスキップする（無期限保持）。
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default)]
+pub struct CleanupConfig {
+    /// `false` で起動時クリーンアップ全体を無効化する
+    pub enabled: bool,
+    /// ログファイル（`logs/jarvish_YYYY-MM-DD.log`）の保持日数
+    pub log_retention_days: u32,
+    /// 成功コマンド（exit_code == 0）の出力 blob の保持日数
+    pub blob_success_retention_days: u32,
+    /// 失敗コマンド（exit_code != 0）の出力 blob の保持日数
+    pub blob_failure_retention_days: u32,
+}
+
+impl Default for CleanupConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            log_retention_days: 14,
+            blob_success_retention_days: 30,
+            blob_failure_retention_days: 365,
+        }
+    }
 }

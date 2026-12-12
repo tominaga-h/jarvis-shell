@@ -25,7 +25,7 @@ src/
 │                     # pty.rs, redirect.rs, terminal.rs, expand.rs, io.rs
 ├── shell/            # mod.rs (Shell struct), ai_router.rs, input.rs,
 │                     # editor.rs, investigate.rs
-├── storage/          # history.rs, blob.rs, context.rs, record.rs, sanitizer.rs
+├── storage/          # history.rs, blob.rs, cleanup.rs, context.rs, record.rs, sanitizer.rs
 ├── config/           # mod.rs, defaults.rs
 └── cli/              # prompt/, completer/, highlighter/, banner.rs, jarvis.rs
 ```

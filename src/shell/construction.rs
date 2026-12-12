@@ -179,6 +179,7 @@ impl Shell {
             complete_registry,
             restart_requested: Arc::new(AtomicBool::new(false)),
             startup_commands: config.startup.commands,
+            cleanup_config: config.cleanup,
             rc_options,
             source_depth: 0,
             interactive,
