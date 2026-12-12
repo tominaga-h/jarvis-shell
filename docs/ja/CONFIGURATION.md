@@ -2,7 +2,7 @@
 
 API キーの設定、`config.toml`、Starship プロンプト連携について説明します。
 
-> [Jarvish](README_JA.md) ドキュメントの一部です。
+> [Jarvish](README.md) ドキュメントの一部です。
 
 ## ⚙️ セットアップと設定
 

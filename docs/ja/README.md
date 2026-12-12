@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="../images/symbol.svg" alt="Jarvish" width="100" />
+<img src="../../images/symbol.svg" alt="Jarvish" width="100" />
 
 # jarvis-shell
 
@@ -17,17 +17,17 @@
   <a href="#何が違うのか"><b>機能</b></a> ·
   <a href="#比較"><b>比較</b></a> ·
   <a href="#設定"><b>ドキュメント</b></a> ·
-  <a href="../README.md"><b>English</b></a>
+  <a href="../../README.md"><b>English</b></a>
 </p>
 
-<img src="../images/demo.gif" alt="Jarvish demo" width="800" />
+<img src="../../images/demo.gif" alt="Jarvish demo" width="800" />
 
 </div>
 
 > アイアンマンの J.A.R.V.I.S. のような相棒が欲しい。ただし、ターミナルの中で。
 
-**Jarvish** は Rust 製の対話型シェルです。bash や zsh を包むのではなくコマンドを自分で実行するため、出力を 1 バイト残らず見ていて、それをもとに動けます。
-コマンドと自然言語を同じプロンプトにそのまま打て、ターミナルに流れたものはすべて残ります。
+**Jarvish** は Rust 製の対話型シェルです。bash や zsh をラップするのではなくコマンドを自分で実行するため、出力を 1 バイト残らず見ていて、それをもとに動けます。
+コマンドも自然言語も同じプロンプトにそのまま打てて、ターミナルに流れたものはすべて残ります。
 
 ```bash
 docker ps | ai "コンテナ ID とイメージ名を JSON で出して"
@@ -47,7 +47,7 @@ export OPENAI_API_KEY="sk-..."           # または ANTHROPIC_API_KEY / OPENCOD
 jarvish
 ```
 
-既存の zsh 補完はそのまま使え（[方法](COMPLETION_JA.md)）、[Starship](https://starship.rs/) プロンプトにも標準対応しています。
+既存の zsh 補完はそのまま使えます（[方法](COMPLETION.md)）。[Starship](https://starship.rs/) プロンプトにも標準で対応しています。
 
 ## 何が違うのか
 
@@ -123,12 +123,12 @@ starship = true
 
 | トピック | ドキュメント |
 | :-- | :-- |
-| `config.toml` の全項目、AI プロバイダ、Starship | [CONFIGURATION_JA.md](CONFIGURATION_JA.md) |
-| 補完：carapace、zsh ブリッジ、`complete` ビルトイン | [COMPLETION_JA.md](COMPLETION_JA.md) |
-| 起動スクリプト `rc.jsh` と `source` | [RC_JA.md](RC_JA.md) |
-| 自己更新（`update`、`update --check`、`--local`） | [UPDATING_JA.md](UPDATING_JA.md) |
-| アーキテクチャ | [ARCHITECTURE_JA.md](ARCHITECTURE_JA.md) |
-| 変更履歴 | [CHANGELOG.md](CHANGELOG.md) |
+| `config.toml` の全項目、AI プロバイダ、Starship | [CONFIGURATION.md](CONFIGURATION.md) |
+| 補完：carapace、zsh ブリッジ、`complete` ビルトイン | [COMPLETION.md](COMPLETION.md) |
+| 起動スクリプト `rc.jsh` と `source` | [RC.md](RC.md) |
+| 自己更新（`update`、`update --check`、`--local`） | [UPDATING.md](UPDATING.md) |
+| アーキテクチャ | [ARCHITECTURE.md](ARCHITECTURE.md) |
+| 変更履歴 | [CHANGELOG.md](../CHANGELOG.md) |
 
 ## ライセンス
 

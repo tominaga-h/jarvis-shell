@@ -5,6 +5,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- 日本語ドキュメント（`docs/*_JA.md`）を `docs/ja/` へ移動し、ファイル名の `_JA` を外した（例: `docs/README_JA.md` → `docs/ja/README.md`）
+
 ## [v2.0.1](https://github.com/tominaga-h/jarvis-shell/releases/tag/v2.0.1) - 2026-12-12
 
 ### Fixed
