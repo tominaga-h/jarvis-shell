@@ -5,8 +5,19 @@
 
 ## [Unreleased]
 
+## [v2.0.2](https://github.com/tominaga-h/jarvis-shell/releases/tag/v2.0.2) - 2026-12-12
+
+### Added
+
+- 対話起動時に古いログ（既定 14 日）と Black Box の出力 blob（既定: exit 0 は 30 日、非ゼロは 365 日）をバックグラウンドで掃除する機能。24 時間に 1 回まで実行し、保持日数は `[cleanup]` で設定可能
+
+### Fixed
+
+- `cmd 2>&1` などの fd 付きリダイレクトが分割され、`&1` というファイルが作られていた問題を修正（`2>` `2>>` `2>&1` `1>&2` `>&2` `1>` `1>>` `&>` `&>>` に対応）
+
 ### Changed
 
+- `JARVISH_LOG` 未設定時の既定ログレベルを `debug` から `info` に変更
 - 日本語ドキュメント（`docs/*_JA.md`）を `docs/ja/` へ移動し、ファイル名の `_JA` を外した（例: `docs/README_JA.md` → `docs/ja/README.md`）
 
 ## [v2.0.1](https://github.com/tominaga-h/jarvis-shell/releases/tag/v2.0.1) - 2026-12-12
