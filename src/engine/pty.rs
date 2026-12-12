@@ -6,7 +6,6 @@
 use std::fs::File;
 use std::io;
 use std::os::fd::{AsFd, OwnedFd};
-use std::process::Stdio;
 
 use nix::pty::openpty;
 use nix::sys::termios::{self, OutputFlags, SetArg};
@@ -74,16 +73,17 @@ fn create_legacy_pty() -> io::Result<(File, OwnedFd)> {
     Ok((master_file, pty.slave))
 }
 
-/// stdout/stderr キャプチャ用の (reader, writer Stdio) ペアを作成する。
+/// stdout/stderr キャプチャ用の (reader, writer OwnedFd) ペアを作成する。
+/// writer は `OwnedFd` なので、リダイレクト解決側で `try_clone`（dup）できる。
 /// PTY を優先して使用し、子プロセスが `isatty()=true` と判定するようにする。
 /// PTY 作成に失敗した場合は os_pipe にフォールバック。
-pub(super) fn create_capture_pair() -> io::Result<(Box<dyn std::io::Read + Send>, Stdio)> {
+pub(super) fn create_capture_pair() -> io::Result<(Box<dyn std::io::Read + Send>, OwnedFd)> {
     match create_legacy_pty() {
-        Ok((master, slave)) => Ok((Box::new(master), slave.into())),
+        Ok((master, slave)) => Ok((Box::new(master), slave)),
         Err(e) => {
             debug!("PTY creation failed, falling back to pipe: {e}");
             let (read, write) = os_pipe::pipe()?;
-            Ok((Box::new(read), write.into()))
+            Ok((Box::new(read), OwnedFd::from(write)))
         }
     }
 }
