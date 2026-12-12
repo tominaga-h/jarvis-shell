@@ -4,7 +4,7 @@
 
 # jarvis-shell
 
-**You can input commands and natural language in a single prompt.**
+**Commands and natural language, in the same prompt.**
 
 <p>
   <a href="https://crates.io/crates/jarvish"><img src="https://img.shields.io/crates/v/jarvish?logo=rust&color=orange" alt="crates.io" /></a>
