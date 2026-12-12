@@ -23,6 +23,20 @@ CI mirrors `make check`: `cargo fmt --check`, `cargo check --all-targets`, `carg
 
 `feature/*` → `develop` → `main` (PRs target `main`)
 
+- After a PR is merged into `main`, merge `main` back into `develop` and push.
+- Parallel Claude sessions must each use their own `git worktree` — never switch branches in a shared working tree.
+
+### Release
+
+- Do release work on `main` (Release commit + tag on `main`), then merge `main` into `develop`.
+- Push `main` and wait for its CI to pass **before** pushing the tag.
+- Tag push triggers `.github/workflows/release.yml`, which creates a draft GitHub Release with binaries. Never run `gh release create`; publish with `gh release edit <tag> --notes-file docs/release/<tag>.md --draft=false --latest`.
+- `cargo publish` and the Homebrew formula (`~/lab/homebrew-tap`) are manual steps — confirm with the user first.
+
+### CI pitfalls
+
+- CI runs on Linux with a newer stable Rust than local macOS: `#[cfg(target_os = "macos")]`-only usage leaves items dead on Linux (`-D warnings` fails), and newer clippy lints may fire. Linux cross-check is not possible locally (openssl), so check CI on `main` before tagging.
+
 ## Architecture
 
 Four core components — keep them well-separated:
@@ -58,6 +72,8 @@ src/
 - **Secret masking**: `src/storage/sanitizer.rs` strips API keys/tokens before persisting to the Black Box.
 - **Async Git prompt**: Git status scanning uses Stale-While-Revalidate (background thread) — zero UI jitter.
 - **Session isolation**: Each shell process gets a random `session_id: i64` and `session_key: 6-char hex` used for history DB grouping and log file prefixing.
+- **carapace via zsh on macOS**: carapace walks parent processes looking for a known shell and loops forever on macOS when none exists (jarvish as login shell). `src/cli/completer/carapace/launch.rs` spawns it via `/bin/zsh -fc` — do not remove.
+- **Debugging completion**: unit tests run with `external = "none"`; the user's real aliases / carapace / zsh bridge only show up in the real shell. Reproduce by driving `./target/debug/jarvish` in tmux (`send-keys` + `Tab` + `capture-pane`).
 
 ## Configuration
 
