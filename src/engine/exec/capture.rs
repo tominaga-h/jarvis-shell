@@ -3,8 +3,11 @@
 //! stdout をターミナルに表示せず、メモリ上にキャプチャして返す。
 //! AI パイプ (`cmd | ai "..."`) の手前パイプライン実行に使用する。
 
+use std::io::Read;
+use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
+use std::thread;
 
 use tracing::debug;
 
@@ -12,14 +15,15 @@ use crate::engine::job_control::{
     job_control_enabled, pipeline_pgid, pre_exec_setpgid, TerminalForegroundGuard,
 };
 use crate::engine::parser::{Pipeline, SimpleCommand};
-use crate::engine::redirect::find_stdin_redirect;
+use crate::engine::redirect::{find_stdin_redirect, resolve_output_redirects};
 use crate::engine::{CommandResult, LoopAction};
 
 /// パイプラインを実行し、stdout をターミナルに表示せずキャプチャして返す。
 ///
 /// UNIX パイプのセマンティクスに従い:
-/// - stdout: `Stdio::piped()` でキャプチャ（ターミナルに表示しない）
-/// - stderr: `Stdio::inherit()` でターミナルに直接表示
+/// - stdout: os_pipe でキャプチャ（ターミナルに表示しない）
+/// - stderr: 親の stderr を dup して渡す（ターミナルに直接表示）
+/// - `2>&1` / `2> f` / `> f` 等のリダイレクトは左から順に適用される
 pub(super) fn run_pipeline_captured(pipeline: &Pipeline) -> CommandResult {
     let n = pipeline.commands.len();
     debug!(pipeline_length = n, "Running pipeline (captured mode)");
@@ -28,81 +32,21 @@ pub(super) fn run_pipeline_captured(pipeline: &Pipeline) -> CommandResult {
         return CommandResult::success(String::new());
     }
 
-    if n == 1 {
-        return run_single_command_captured(&pipeline.commands[0]);
-    }
-
     run_piped_commands_captured(&pipeline.commands)
 }
 
-/// 単一コマンドを stdout キャプチャモードで実行する。
-fn run_single_command_captured(simple: &SimpleCommand) -> CommandResult {
-    let cmd = &simple.cmd;
-    let args: Vec<&str> = simple.args.iter().map(|s| s.as_str()).collect();
-
-    debug!(command = %cmd, args = ?args, "Spawning external command (captured mode)");
-
-    let stdin_cfg: Stdio = match find_stdin_redirect(&simple.redirects) {
-        Ok(Some(file)) => file.into(),
-        Ok(None) => Stdio::inherit(),
-        Err(e) => return e,
-    };
-
-    let enable_job_control = job_control_enabled();
-
-    let mut command = Command::new(cmd);
-    command
-        .args(&args)
-        .stdin(stdin_cfg)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::inherit());
-
-    if enable_job_control {
-        unsafe {
-            command.pre_exec(|| pre_exec_setpgid(0));
-        }
-    }
-
-    match command.spawn() {
-        Ok(child) => {
-            let _fg_guard = if enable_job_control {
-                TerminalForegroundGuard::new(child.id() as libc::pid_t)
-            } else {
-                None
-            };
-            match child.wait_with_output() {
-                Ok(output) => {
-                    let exit_code = output.status.code().unwrap_or(1);
-                    debug!(
-                        command = %cmd,
-                        exit_code = exit_code,
-                        stdout_size = output.stdout.len(),
-                        "External command completed (captured mode)"
-                    );
-                    CommandResult {
-                        stdout: String::from_utf8_lossy(&output.stdout).to_string(),
-                        stderr: String::new(),
-                        exit_code,
-                        action: LoopAction::Continue,
-                        used_alt_screen: false,
-                    }
-                }
-                Err(e) => {
-                    let msg = format!("jarvish: wait error: {e}\n");
-                    eprint!("{msg}");
-                    CommandResult::error(msg, 1)
-                }
-            }
-        }
-        Err(e) => super::spawn_error(cmd, e),
-    }
+fn pipe_error(e: impl std::fmt::Display) -> CommandResult {
+    let msg = format!("jarvish: pipe error: {e}\n");
+    eprint!("{msg}");
+    CommandResult::error(msg, 1)
 }
 
-/// 複数コマンドのパイプラインを stdout キャプチャモードで実行する。
+/// 1 コマンド以上のパイプラインを stdout キャプチャモードで実行する。
+/// 各段の stdout は os_pipe で次段（最終段ではキャプチャ用スレッド）へ繋ぐ。
 fn run_piped_commands_captured(commands: &[SimpleCommand]) -> CommandResult {
     let n = commands.len();
     let mut children: Vec<std::process::Child> = Vec::new();
-    let mut prev_stdout: Option<std::process::ChildStdout> = None;
+    let mut prev_stdout: Option<os_pipe::PipeReader> = None;
 
     // ジョブ制御: 全段を 1 つのプロセスグループにまとめる。先頭プロセスの
     // pid をジョブ pgid とし、後続段は同じ pgid に join する。
@@ -114,6 +58,8 @@ fn run_piped_commands_captured(commands: &[SimpleCommand]) -> CommandResult {
         let is_last = i == n - 1;
         let cmd = &simple.cmd;
         let args: Vec<&str> = simple.args.iter().map(|s| s.as_str()).collect();
+
+        debug!(command = %cmd, args = ?args, stage = i + 1, total = n, "Pipeline stage (captured mode)");
 
         let stdin_cfg: Stdio = if let Some(prev) = prev_stdout.take() {
             prev.into()
@@ -130,12 +76,45 @@ fn run_piped_commands_captured(commands: &[SimpleCommand]) -> CommandResult {
             }
         };
 
+        // 既定の stdout は次段/キャプチャ用パイプ、既定の stderr は親の stderr の dup。
+        let (stage_reader, stage_writer) = match os_pipe::pipe() {
+            Ok(pair) => pair,
+            Err(e) => {
+                for mut c in children {
+                    super::kill_and_wait(&mut c);
+                }
+                return pipe_error(e);
+            }
+        };
+        let default_stderr: OwnedFd = match std::io::stderr().as_fd().try_clone_to_owned() {
+            Ok(fd) => fd,
+            Err(e) => {
+                for mut c in children {
+                    super::kill_and_wait(&mut c);
+                }
+                return pipe_error(e);
+            }
+        };
+        let (final_stdout, final_stderr) = match resolve_output_redirects(
+            &simple.redirects,
+            stage_writer.into(),
+            default_stderr,
+        ) {
+            Ok(pair) => pair,
+            Err(e) => {
+                for mut c in children {
+                    super::kill_and_wait(&mut c);
+                }
+                return e;
+            }
+        };
+
         let mut command = Command::new(cmd);
         command
             .args(&args)
             .stdin(stdin_cfg)
-            .stdout(Stdio::piped())
-            .stderr(Stdio::inherit());
+            .stdout(final_stdout)
+            .stderr(final_stderr);
 
         if enable_job_control {
             let pgid = job_pgid.unwrap_or(0);
@@ -144,7 +123,11 @@ fn run_piped_commands_captured(commands: &[SimpleCommand]) -> CommandResult {
             }
         }
 
-        match command.spawn() {
+        let spawned = command.spawn();
+        // 親側に残る writer（Stdio）を閉じる。閉じないと reader が EOF にならない。
+        drop(command);
+
+        match spawned {
             Ok(mut child) => {
                 if enable_job_control && job_pgid.is_none() {
                     let pgid = pipeline_pgid(child.id() as libc::pid_t);
@@ -154,37 +137,43 @@ fn run_piped_commands_captured(commands: &[SimpleCommand]) -> CommandResult {
                 if is_last {
                     // 端末フォアグラウンドガードは wait 完了後にドロップさせる。
                     let _fg_guard = fg_guard.take();
-                    match child.wait_with_output() {
-                        Ok(output) => {
-                            for mut c in children {
-                                let _ = c.wait();
-                            }
-                            let exit_code = output.status.code().unwrap_or(1);
+                    // wait 中にパイプが満杯で子が詰まらないよう、別スレッドで読む。
+                    let mut reader = stage_reader;
+                    let reader_handle = thread::spawn(move || {
+                        let mut buf = Vec::new();
+                        let _ = reader.read_to_end(&mut buf);
+                        buf
+                    });
+                    let status = child.wait();
+                    for mut c in children {
+                        let _ = c.wait();
+                    }
+                    let stdout_bytes = reader_handle.join().unwrap_or_default();
+                    return match status {
+                        Ok(status) => {
+                            let exit_code = status.code().unwrap_or(1);
                             debug!(
                                 command = %cmd,
                                 exit_code = exit_code,
-                                stdout_size = output.stdout.len(),
+                                stdout_size = stdout_bytes.len(),
                                 "Pipeline final stage completed (captured mode)"
                             );
-                            return CommandResult {
-                                stdout: String::from_utf8_lossy(&output.stdout).to_string(),
+                            CommandResult {
+                                stdout: String::from_utf8_lossy(&stdout_bytes).to_string(),
                                 stderr: String::new(),
                                 exit_code,
                                 action: LoopAction::Continue,
                                 used_alt_screen: false,
-                            };
+                            }
                         }
                         Err(e) => {
-                            for mut c in children {
-                                super::kill_and_wait(&mut c);
-                            }
                             let msg = format!("jarvish: wait error: {e}\n");
                             eprint!("{msg}");
-                            return CommandResult::error(msg, 1);
+                            CommandResult::error(msg, 1)
                         }
-                    }
+                    };
                 } else {
-                    prev_stdout = child.stdout.take();
+                    prev_stdout = Some(stage_reader);
                     children.push(child);
                 }
             }

@@ -2,6 +2,7 @@
 //!
 //! 複数コマンドをパイプで接続し、全ステージの stdout/stderr を tee でキャプチャする。
 
+use std::os::fd::OwnedFd;
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
 use std::thread;
@@ -12,9 +13,9 @@ use crate::engine::io::tee_to_terminal;
 use crate::engine::job_control::{
     job_control_enabled, pipeline_pgid, pre_exec_setpgid, TerminalForegroundGuard,
 };
-use crate::engine::parser::{Redirect, SimpleCommand};
+use crate::engine::parser::SimpleCommand;
 use crate::engine::pty::create_capture_pair;
-use crate::engine::redirect::{find_stdin_redirect, find_stdout_redirect};
+use crate::engine::redirect::{find_stdin_redirect, resolve_output_redirects};
 use crate::engine::{CommandResult, LoopAction};
 
 /// 複数コマンドをパイプで接続して実行する。
@@ -90,27 +91,16 @@ pub(super) fn run_piped_commands(commands: &[SimpleCommand]) -> CommandResult {
                 }
             };
 
-            let has_stdout_redirect = simple
-                .redirects
-                .iter()
-                .any(|r| matches!(r, Redirect::StdoutOverwrite(_) | Redirect::StdoutAppend(_)));
-
-            let final_stdout: Stdio = if has_stdout_redirect {
-                match find_stdout_redirect(&simple.redirects) {
-                    Some(file) => {
-                        drop(stdout_writer);
-                        file.into()
+            let (final_stdout, final_stderr) =
+                match resolve_output_redirects(&simple.redirects, stdout_writer, stderr_writer) {
+                    Ok(pair) => pair,
+                    Err(e) => {
+                        for mut c in children {
+                            super::kill_and_wait(&mut c);
+                        }
+                        return e;
                     }
-                    None => {
-                        let msg =
-                            "jarvish: internal error: stdout redirect not found\n".to_string();
-                        eprint!("{msg}");
-                        return CommandResult::error(msg, 1);
-                    }
-                }
-            } else {
-                stdout_writer
-            };
+                };
 
             let mut child = {
                 let mut command = Command::new(cmd);
@@ -118,7 +108,7 @@ pub(super) fn run_piped_commands(commands: &[SimpleCommand]) -> CommandResult {
                     .args(&args)
                     .stdin(stdin_cfg)
                     .stdout(final_stdout)
-                    .stderr(stderr_writer);
+                    .stderr(final_stderr);
 
                 if enable_job_control {
                     // この関数は n>=2 のパイプラインでのみ呼ばれる
@@ -205,18 +195,42 @@ pub(super) fn run_piped_commands(commands: &[SimpleCommand]) -> CommandResult {
         };
 
         // 中間ステージの stderr を共有パイプに流してキャプチャする
-        let mid_stderr: Stdio = mid_stderr_writer
+        // （`2>&1` 等のリダイレクトを解決できるよう OwnedFd で保持する）。
+        let mid_stderr_fd: OwnedFd = match mid_stderr_writer
             .as_ref()
-            .and_then(|w| w.try_clone().ok())
-            .map(|w| -> Stdio { w.into() })
-            .unwrap_or_else(Stdio::inherit);
+            .map(|w| w.try_clone())
+            .transpose()
+        {
+            Ok(Some(w)) => w.into(),
+            Ok(None) | Err(_) => {
+                for mut c in children {
+                    super::kill_and_wait(&mut c);
+                }
+                let msg = "jarvish: pipe error: failed to clone stderr pipe\n".to_string();
+                eprint!("{msg}");
+                return CommandResult::error(msg, 1);
+            }
+        };
+
+        // 中間段の stdout は次段へのパイプ。`> f` 等で差し替えられた場合、
+        // 使われなかった pipe_write はここで drop され次段に EOF が届く。
+        let (final_stdout, mid_stderr) =
+            match resolve_output_redirects(&simple.redirects, pipe_write.into(), mid_stderr_fd) {
+                Ok(pair) => pair,
+                Err(e) => {
+                    for mut c in children {
+                        super::kill_and_wait(&mut c);
+                    }
+                    return e;
+                }
+            };
 
         let child = {
             let mut command = Command::new(cmd);
             command
                 .args(&args)
                 .stdin(stdin_cfg)
-                .stdout(pipe_write)
+                .stdout(final_stdout)
                 .stderr(mid_stderr);
 
             if enable_job_control {

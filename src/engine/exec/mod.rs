@@ -284,4 +284,235 @@ mod tests {
         let result = run_pipeline(&pipeline);
         assert_ne!(result.exit_code, 0);
     }
+
+    // ── fd リダイレクト（2>&1 / 2> / &> 等） ──
+
+    const OUT_AND_ERR: &str = "echo out; echo err >&2";
+
+    fn sh_with(redirects: Vec<Redirect>) -> SimpleCommand {
+        SimpleCommand {
+            cmd: "sh".into(),
+            args: vec!["-c".into(), OUT_AND_ERR.into()],
+            redirects,
+        }
+    }
+
+    fn single(redirects: Vec<Redirect>) -> Pipeline {
+        Pipeline {
+            commands: vec![sh_with(redirects)],
+        }
+    }
+
+    fn tmp_file(dir: &tempfile::TempDir) -> (std::path::PathBuf, String) {
+        let path = dir.path().join("f.txt");
+        let s = path.to_str().unwrap().to_string();
+        (path, s)
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn stderr_to_stdout_merges_into_stdout() {
+        let result = run_pipeline(&single(vec![Redirect::StderrToStdout]));
+        assert_eq!(result.exit_code, 0);
+        assert!(result.stdout.contains("out"), "{:?}", result.stdout);
+        assert!(result.stdout.contains("err"), "{:?}", result.stdout);
+        assert!(!result.stderr.contains("err"), "{:?}", result.stderr);
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn stdout_file_then_stderr_to_stdout_writes_both_to_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let (path, p) = tmp_file(&dir);
+        let result = run_pipeline(&single(vec![
+            Redirect::StdoutOverwrite(p),
+            Redirect::StderrToStdout,
+        ]));
+        assert_eq!(result.exit_code, 0);
+        let contents = std::fs::read_to_string(&path).unwrap();
+        assert!(contents.contains("out"));
+        assert!(contents.contains("err"));
+        assert!(result.stdout.is_empty());
+        assert!(result.stderr.is_empty());
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn stderr_overwrite_to_file_only_has_stderr() {
+        let dir = tempfile::tempdir().unwrap();
+        let (path, p) = tmp_file(&dir);
+        let result = run_pipeline(&single(vec![Redirect::StderrOverwrite(p)]));
+        assert_eq!(result.exit_code, 0);
+        let contents = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(contents.trim(), "err");
+        assert!(result.stdout.contains("out"));
+        assert!(result.stderr.is_empty());
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn stderr_to_stdout_before_file_keeps_stderr_on_original_stdout() {
+        let dir = tempfile::tempdir().unwrap();
+        let (path, p) = tmp_file(&dir);
+        let result = run_pipeline(&single(vec![
+            Redirect::StderrToStdout,
+            Redirect::StdoutOverwrite(p),
+        ]));
+        assert_eq!(result.exit_code, 0);
+        let contents = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(contents.trim(), "out");
+        // stderr は元の stdout（キャプチャ）へ
+        assert!(result.stdout.contains("err"), "{:?}", result.stdout);
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn stdout_to_stderr_moves_output_to_stderr() {
+        let result = run_pipeline(&single(vec![Redirect::StdoutToStderr]));
+        assert_eq!(result.exit_code, 0);
+        assert!(result.stdout.is_empty(), "{:?}", result.stdout);
+        assert!(result.stderr.contains("out"));
+        assert!(result.stderr.contains("err"));
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn stderr_append_to_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let (path, p) = tmp_file(&dir);
+        std::fs::write(&path, "first\n").unwrap();
+        let result = run_pipeline(&single(vec![Redirect::StderrAppend(p)]));
+        assert_eq!(result.exit_code, 0);
+        let contents = std::fs::read_to_string(&path).unwrap();
+        assert!(contents.contains("first"));
+        assert!(contents.contains("err"));
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn ampersand_append_appends_both() {
+        let dir = tempfile::tempdir().unwrap();
+        let (path, p) = tmp_file(&dir);
+        std::fs::write(&path, "first\n").unwrap();
+        let result = run_pipeline(&single(vec![
+            Redirect::StdoutAppend(p),
+            Redirect::StderrToStdout,
+        ]));
+        assert_eq!(result.exit_code, 0);
+        let contents = std::fs::read_to_string(&path).unwrap();
+        assert!(contents.contains("first"));
+        assert!(contents.contains("out"));
+        assert!(contents.contains("err"));
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn stderr_redirect_to_unwritable_path_returns_error() {
+        let result = run_pipeline(&single(vec![Redirect::StderrOverwrite(
+            "/nonexistent/dir/x".into(),
+        )]));
+        assert_eq!(result.exit_code, 1);
+        assert!(result.stderr.contains("/nonexistent/dir/x"));
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn pipeline_last_stage_stderr_to_stdout() {
+        let pipeline = Pipeline {
+            commands: vec![
+                simple("echo", &["hi"]),
+                SimpleCommand {
+                    cmd: "sh".into(),
+                    args: vec!["-c".into(), "cat; echo err >&2".into()],
+                    redirects: vec![Redirect::StderrToStdout],
+                },
+            ],
+        };
+        let result = run_pipeline(&pipeline);
+        assert_eq!(result.exit_code, 0);
+        assert!(result.stdout.contains("hi"));
+        assert!(result.stdout.contains("err"), "{:?}", result.stdout);
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn pipeline_intermediate_stage_stderr_to_stdout_flows_to_next() {
+        // `sh -c 'out; err>&2' 2>&1 | cat` — cat が stderr 分も受け取る
+        let pipeline = Pipeline {
+            commands: vec![sh_with(vec![Redirect::StderrToStdout]), simple("cat", &[])],
+        };
+        let result = run_pipeline(&pipeline);
+        assert_eq!(result.exit_code, 0);
+        assert!(result.stdout.contains("out"));
+        assert!(result.stdout.contains("err"), "{:?}", result.stdout);
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn pipeline_intermediate_stage_without_dup_keeps_stderr_separate() {
+        let pipeline = Pipeline {
+            commands: vec![sh_with(vec![]), simple("cat", &[])],
+        };
+        let result = run_pipeline(&pipeline);
+        assert_eq!(result.exit_code, 0);
+        assert!(result.stdout.contains("out"));
+        assert!(!result.stdout.contains("err"), "{:?}", result.stdout);
+        assert!(result.stderr.contains("err"));
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn pipeline_intermediate_stage_stdout_to_file_gives_eof() {
+        let dir = tempfile::tempdir().unwrap();
+        let (path, p) = tmp_file(&dir);
+        let pipeline = Pipeline {
+            commands: vec![
+                sh_with(vec![Redirect::StdoutOverwrite(p)]),
+                simple("cat", &[]),
+            ],
+        };
+        let result = run_pipeline(&pipeline);
+        assert_eq!(result.exit_code, 0);
+        assert_eq!(std::fs::read_to_string(&path).unwrap().trim(), "out");
+        assert!(result.stdout.is_empty());
+    }
+
+    // ── run_pipeline_captured（AI パイプ）──
+
+    #[test]
+    fn captured_stderr_to_stdout_captures_stderr() {
+        let result = run_pipeline_captured(&single(vec![Redirect::StderrToStdout]));
+        assert_eq!(result.exit_code, 0);
+        assert!(result.stdout.contains("out"));
+        assert!(result.stdout.contains("err"), "{:?}", result.stdout);
+    }
+
+    #[test]
+    fn captured_without_redirect_excludes_stderr() {
+        let result = run_pipeline_captured(&single(vec![]));
+        assert_eq!(result.exit_code, 0);
+        assert!(result.stdout.contains("out"));
+        assert!(!result.stdout.contains("err"), "{:?}", result.stdout);
+    }
+
+    #[test]
+    fn captured_pipeline_stderr_to_stdout_through_stages() {
+        let pipeline = Pipeline {
+            commands: vec![sh_with(vec![Redirect::StderrToStdout]), simple("cat", &[])],
+        };
+        let result = run_pipeline_captured(&pipeline);
+        assert_eq!(result.exit_code, 0);
+        assert!(result.stdout.contains("out"));
+        assert!(result.stdout.contains("err"), "{:?}", result.stdout);
+    }
+
+    #[test]
+    fn captured_stdout_file_redirect_leaves_nothing_captured() {
+        let dir = tempfile::tempdir().unwrap();
+        let (path, p) = tmp_file(&dir);
+        let result = run_pipeline_captured(&single(vec![Redirect::StdoutOverwrite(p)]));
+        assert_eq!(result.exit_code, 0);
+        assert_eq!(std::fs::read_to_string(&path).unwrap().trim(), "out");
+        assert!(result.stdout.is_empty());
+    }
 }

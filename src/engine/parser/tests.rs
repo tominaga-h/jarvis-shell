@@ -369,3 +369,110 @@ fn extract_ai_filter_ai_not_last() {
     let pipeline = parse_pipeline(tokens).unwrap();
     assert!(pipeline.extract_ai_filter().is_none());
 }
+
+// ── fd 付きリダイレクト ──
+
+fn parse_redirects(tokens: &[&str]) -> Result<Vec<Redirect>, ParseError> {
+    let pipeline = parse_pipeline(tokens.iter().map(|s| s.to_string()).collect())?;
+    Ok(pipeline.commands[0].redirects.clone())
+}
+
+#[test]
+fn stderr_to_stdout_redirect() {
+    let pipeline = parse_pipeline(vec!["cmd".into(), "2>&1".into()]).unwrap();
+    assert_eq!(pipeline.commands[0].cmd, "cmd");
+    assert!(pipeline.commands[0].args.is_empty());
+    assert_eq!(
+        pipeline.commands[0].redirects,
+        vec![Redirect::StderrToStdout]
+    );
+}
+
+#[test]
+fn stdout_to_stderr_redirect() {
+    assert_eq!(
+        parse_redirects(&["cmd", ">&2"]).unwrap(),
+        vec![Redirect::StdoutToStderr]
+    );
+    assert_eq!(
+        parse_redirects(&["cmd", "1>&2"]).unwrap(),
+        vec![Redirect::StdoutToStderr]
+    );
+}
+
+#[test]
+fn dup_onto_self_is_noop() {
+    assert!(parse_redirects(&["cmd", ">&1"]).unwrap().is_empty());
+}
+
+#[test]
+fn stderr_file_redirects() {
+    assert_eq!(
+        parse_redirects(&["cmd", "2>", "e.txt"]).unwrap(),
+        vec![Redirect::StderrOverwrite("e.txt".into())]
+    );
+    assert_eq!(
+        parse_redirects(&["cmd", "2>>", "e.txt"]).unwrap(),
+        vec![Redirect::StderrAppend("e.txt".into())]
+    );
+}
+
+#[test]
+fn explicit_fd1_redirects_are_stdout() {
+    assert_eq!(
+        parse_redirects(&["cmd", "1>", "o"]).unwrap(),
+        vec![Redirect::StdoutOverwrite("o".into())]
+    );
+    assert_eq!(
+        parse_redirects(&["cmd", "1>>", "o"]).unwrap(),
+        vec![Redirect::StdoutAppend("o".into())]
+    );
+}
+
+#[test]
+fn ampersand_redirect_expands_to_two() {
+    assert_eq!(
+        parse_redirects(&["cmd", "&>", "f"]).unwrap(),
+        vec![
+            Redirect::StdoutOverwrite("f".into()),
+            Redirect::StderrToStdout
+        ]
+    );
+    assert_eq!(
+        parse_redirects(&["cmd", "&>>", "f"]).unwrap(),
+        vec![Redirect::StdoutAppend("f".into()), Redirect::StderrToStdout]
+    );
+}
+
+#[test]
+fn fd_redirect_order_preserved() {
+    assert_eq!(
+        parse_redirects(&["cmd", "2>&1", ">", "f"]).unwrap(),
+        vec![
+            Redirect::StderrToStdout,
+            Redirect::StdoutOverwrite("f".into())
+        ]
+    );
+}
+
+#[test]
+fn fd_redirect_in_pipeline_stage() {
+    let pipeline = parse_pipeline(vec!["a".into(), "2>&1".into(), "|".into(), "b".into()]).unwrap();
+    assert_eq!(pipeline.commands.len(), 2);
+    assert_eq!(
+        pipeline.commands[0].redirects,
+        vec![Redirect::StderrToStdout]
+    );
+    assert!(pipeline.commands[1].redirects.is_empty());
+}
+
+#[test]
+fn fd_redirect_missing_filename_errors() {
+    for op in ["2>", "2>>", "1>", "1>>", "&>", "&>>"] {
+        let err = parse_redirects(&["cmd", op]).unwrap_err();
+        assert_eq!(
+            err.0,
+            format!("syntax error: expected filename after '{op}'")
+        );
+    }
+}
