@@ -2211,3 +2211,114 @@ fn shutdown_shared_daemon_blocking_without_gate_does_not_close_it() {
     shutdown_shared_daemon_blocking(&slot, Duration::from_millis(100), None);
     assert!(!gate.is_closed(), "gate must stay open when not passed in");
 }
+
+#[test]
+fn zsh_escape_span_leading_tilde_is_untouched() {
+    // 先頭 `~` は内側 zsh にチルダ展開させるためエスケープしない。
+    assert_eq!(zsh_escape_span("~/").as_deref(), Some("~/"));
+    assert_eq!(zsh_escape_span("~").as_deref(), Some("~"));
+    assert_eq!(zsh_escape_span("~/a b").as_deref(), Some("~/a\\ b"));
+    // 2 文字目以降の `~` は従来どおりエスケープする。
+    assert_eq!(zsh_escape_span("a~b").as_deref(), Some("a\\~b"));
+    assert_eq!(zsh_escape_span("~/x~y").as_deref(), Some("~/x\\~y"));
+}
+
+#[test]
+#[serial]
+fn integration_ls_tilde_slash_suggests_home_entries() {
+    // `ls ~/` で先頭 `~` がエスケープされず、内側 zsh がチルダ展開して
+    // HOME 直下の候補を返すこと（回帰: `\~/` 送信で候補ゼロだった）。
+    let Some(zsh) = zsh_binary() else {
+        eprintln!("skipping: zsh not found on PATH");
+        return;
+    };
+
+    let home_tmp = tempfile::tempdir().unwrap();
+    std::fs::create_dir(home_tmp.path().join("zzjarvish-tilde-dir")).unwrap();
+    let bridge_tmp = tempfile::tempdir().unwrap();
+
+    let settings = Arc::new(RwLock::new(ExternalCompletionSettings::resolve(
+        &CompletionConfig {
+            external: ExternalSetting::Single("zsh".to_string()),
+            external_timeout_ms: E2E_TIMEOUT_MS,
+            ..CompletionConfig::default()
+        },
+    )));
+    let provider = ZshBridgeProvider::with_zsh_binary_bridge_dir_and_envs(
+        settings,
+        zsh,
+        bridge_tmp.path().join("zsh-bridge"),
+        vec![(
+            "HOME".to_string(),
+            home_tmp.path().to_string_lossy().into_owned(),
+        )],
+    );
+
+    let line = "ls ~/zzjarvish-ti";
+    let ctx = super::super::context::extract_context(line, line.len());
+    let candidates = provider
+        .provide(&ctx)
+        .expect("zsh bridge should return candidates for ls ~/");
+    assert!(
+        candidates
+            .iter()
+            .any(|c| c.value.contains("zzjarvish-tilde-dir")),
+        "expected home entry among {candidates:?}"
+    );
+}
+
+#[test]
+fn parse_capture_line_strips_space_suffix_and_appends_whitespace() {
+    // `compadd -S ' '` の接尾辞空白は value から除き append_whitespace で表す。
+    let c = parse_capture_line("feature-branch ").expect("candidate");
+    assert_eq!(c.value, "feature-branch");
+    assert!(c.append_whitespace);
+}
+
+#[test]
+fn parse_capture_line_space_suffix_with_description() {
+    let c = parse_capture_line("main  -- latest commit").expect("candidate");
+    assert_eq!(c.value, "main");
+    assert_eq!(c.description.as_deref(), Some("latest commit"));
+    assert!(c.append_whitespace);
+}
+
+#[test]
+fn parse_capture_line_space_suffix_overrides_no_space_rune() {
+    // 末尾が `/` でも接尾辞空白が明示されていれば空白を入れる。
+    let c = parse_capture_line("dir/ ").expect("candidate");
+    assert_eq!(c.value, "dir/");
+    assert!(c.append_whitespace);
+}
+
+#[test]
+fn parse_capture_line_keeps_escaped_trailing_space() {
+    // `\ ` はファイル名の一部なので残す。
+    let c = parse_capture_line(r"name\ ").expect("candidate");
+    assert_eq!(c.value, "name ");
+}
+
+#[test]
+fn parse_capture_line_only_spaces_yields_none() {
+    assert!(parse_capture_line("   ").is_none());
+}
+
+#[test]
+fn trim_unescaped_trailing_spaces_table() {
+    let cases: &[(&str, &str, bool)] = &[
+        ("abc", "abc", false),
+        ("abc ", "abc", true),
+        ("abc   ", "abc", true),
+        (r"abc\ ", r"abc\ ", false),
+        (r"abc\  ", r"abc\ ", true),
+        (r"abc\\ ", r"abc\\", true),
+        ("", "", false),
+    ];
+    for (input, expected, trimmed) in cases {
+        assert_eq!(
+            trim_unescaped_trailing_spaces(input),
+            (*expected, *trimmed),
+            "input: {input:?}"
+        );
+    }
+}
