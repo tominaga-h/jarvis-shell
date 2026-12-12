@@ -2,7 +2,7 @@
 
 Jarvish を最新バージョンに更新する方法です。
 
-> [Jarvish](README_JA.md) ドキュメントの一部です。
+> [Jarvish](README.md) ドキュメントの一部です。
 
 ## 🔄 アップデート
 

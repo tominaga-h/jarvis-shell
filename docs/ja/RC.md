@@ -2,7 +2,7 @@
 
 `rc.jsh` の仕組みと、`source` による設定再読み込み・スクリプト実行について説明します。
 
-> [Jarvish](README_JA.md) ドキュメントの一部です。
+> [Jarvish](README.md) ドキュメントの一部です。
 
 ## 🏁 起動スクリプト（`rc.jsh`）
 
@@ -29,7 +29,7 @@
 alias gs="git status"
 alias ll="eza --icons -la"
 
-# 社内ツール向けの補完を登録する（COMPLETION_JA.md「カスタム補完」参照）
+# 社内ツール向けの補完を登録する（COMPLETION.md「カスタム補完」参照）
 complete -c mycmd -s v -l verbose -d 'Verbose output'
 complete -c mycmd -a 'start stop restart' -d 'Subcommand'
 ```

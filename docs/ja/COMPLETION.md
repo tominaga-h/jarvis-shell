@@ -2,7 +2,7 @@
 
 外部補完プロバイダ（carapace、zsh ブリッジ）と、カスタム補完用の `complete` ビルトインについて説明します。
 
-> [Jarvish](README_JA.md) ドキュメントの一部です。
+> [Jarvish](README.md) ドキュメントの一部です。
 
 ## 外部補完連携 (carapace)
 
@@ -73,4 +73,4 @@ complete -c mycmd -n '__fish_seen_subcommand_from start' -a "$(mycmd --list-targ
 
 `mycmd` の直後で Tab を押すと `start`/`stop` が候補になり、`mycmd start` の後では `mycmd --list-targets` が実行され、その出力が候補として提示されます。
 
-**再起動をまたいで永続化するには**: プロンプトで直接登録した `complete` の spec はメモリ上にのみ存在し、Jarvish を終了すると失われます。これ（と他の初期設定）を再起動をまたいで永続化するには、同じコマンドを下記の [`rc.jsh`](RC_JA.md#-起動スクリプトrcjsh) に書いてください。
+**再起動をまたいで永続化するには**: プロンプトで直接登録した `complete` の spec はメモリ上にのみ存在し、Jarvish を終了すると失われます。これ（と他の初期設定）を再起動をまたいで永続化するには、同じコマンドを下記の [`rc.jsh`](RC.md#-起動スクリプトrcjsh) に書いてください。

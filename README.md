@@ -17,7 +17,7 @@
   <a href="#what-makes-it-different"><b>Features</b></a> ·
   <a href="#comparison"><b>Comparison</b></a> ·
   <a href="#configuration"><b>Docs</b></a> ·
-  <a href="docs/README_JA.md"><b>日本語</b></a>
+  <a href="docs/ja/README.md"><b>日本語</b></a>
 </p>
 
 <img src="images/demo.gif" alt="Jarvish demo" width="800" />
