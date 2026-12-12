@@ -5,6 +5,18 @@
 
 ## [Unreleased]
 
+## [v2.0.1](https://github.com/tominaga-h/jarvis-shell/releases/tag/v2.0.1) - 2026-12-12
+
+### Fixed
+
+- macOS で jarvish をログインシェルにしていると、carapace が祖先シェル探索で無限ループしてタイムアウトし、`ls ~/` 等の外部補完が一切出なかった問題を修正（carapace を `/bin/zsh -fc` 経由で起動）
+- zsh ブリッジが先頭の `~` をエスケープしてチルダ展開されず、候補がゼロになっていた問題を修正
+- zsh ブリッジの候補末尾に `compadd -S ' '` 由来の空白が残っていた問題を修正
+
+### Added
+
+- Claude Code の PR レビュー / PR アシスタント GitHub Actions ワークフロー
+
 ### Changed
 
 - README を全面刷新。HTML ヘッダ（ロゴ・バッジ・ナビ）、30 秒で試せる導線、差別化機能 5 点、競合比較表、ロードマップに絞り、401 行から約 200 行に短縮
