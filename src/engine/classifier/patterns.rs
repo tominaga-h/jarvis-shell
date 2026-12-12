@@ -135,7 +135,7 @@ impl super::InputClassifier {
             }
         }
 
-        if lower.ends_with("して")
+        lower.ends_with("して")
             || lower.ends_with("してください")
             || lower.ends_with("とは")
             || lower.ends_with("教えて")
@@ -143,11 +143,6 @@ impl super::InputClassifier {
             || lower.ends_with("ますか")
             || lower.ends_with("なに")
             || lower.ends_with("何")
-        {
-            return true;
-        }
-
-        false
     }
 
     /// 先頭トークンがパス実行パターン（./foo, ../foo, /usr/bin/foo, ~/foo）か。
