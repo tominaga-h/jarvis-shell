@@ -406,6 +406,20 @@ mod tests {
     }
 
     #[test]
+    fn classify_command_ending_with_japanese_goodbye_is_not_goodbye() {
+        let c = test_classifier();
+        assert_eq!(c.classify("echo おやすみ"), InputType::Command);
+        assert_eq!(c.classify("git commit -m おつかれ"), InputType::Command);
+    }
+
+    #[test]
+    fn classify_japanese_goodbye_without_spaces_still_goodbye() {
+        let c = test_classifier();
+        assert_eq!(c.classify("みなさんおつかれ"), InputType::Goodbye);
+        assert_eq!(c.classify("jarvis, おつかれさま"), InputType::Goodbye);
+    }
+
+    #[test]
     fn classify_goodbye_with_trailing_words() {
         let c = test_classifier();
         assert_eq!(c.classify("bye jarvis"), InputType::Goodbye);

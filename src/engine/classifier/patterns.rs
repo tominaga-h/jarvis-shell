@@ -56,8 +56,11 @@ impl super::InputClassifier {
             "お疲れさまでした",
         ];
 
+        // 空白を含む入力（`echo おやすみ` 等）は通常コマンドの可能性が高いため、
+        // 末尾一致は空白を含まない body に限定する。
+        let has_whitespace = body.contains(char::is_whitespace);
         for pattern in &jp_patterns {
-            if body == *pattern || body.ends_with(pattern) {
+            if body == *pattern || (!has_whitespace && body.ends_with(pattern)) {
                 return true;
             }
         }
