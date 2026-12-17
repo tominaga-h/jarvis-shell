@@ -27,7 +27,7 @@ make install-hooks  # pre-push hook を入れる
 
 ## Rules
 
-- sandbox 環境で `cargo build` / `cargo test` / `cargo check` を実行しない。
+- ローカルの Claude Code で Bash sandbox が有効なときは、sandbox 内で `cargo build` / `cargo test` / `cargo check` を実行しない（sandbox を外して実行する）。GitHub Actions（`.github/claude/*.md` の自動ワークフロー）はこの制限の対象外で、cargo / `make check` を実行してよい。
 - 実装と同時にテストを書く。`make check` が全部通るまでマージしない。
 - 設定値を変えたら、ソースのコメント・`README.md`・`docs/ja/README.md`・`source` ビルトインの出力をすべて更新する。
 - `docs/` 配下の Markdown ファイル名はすべて大文字（例: `OVERVIEW.md`）。
