@@ -28,6 +28,7 @@ jarvish の開発サイクル・コーディング規約・デバッグ方法（
 - `jarvish -v` / `--version`: バージョンを表示する
 - `jarvish --rcfile <path>`: `~/.config/jarvish/rc.jsh` の代わりに `<path>` を読み込む
 - `jarvish --no-rc`: rc.jsh を読み込まない
+- `jarvish -l` / `--login`: ログインシェルとして起動し、`/etc/paths`・`/etc/paths.d` を PATH に反映する（argv0 が `-` 始まりでも同様）
 
 ## Configuration
 
