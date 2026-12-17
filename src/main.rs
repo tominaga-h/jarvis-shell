@@ -26,6 +26,10 @@ struct Args {
     /// 起動スクリプト（rc.jsh）の読み込みを完全に無効化する
     #[arg(long, conflicts_with = "rcfile")]
     no_rc: bool,
+
+    /// ログインシェルとして起動する（/etc/paths・/etc/paths.d を PATH に反映する）
+    #[arg(short = 'l', long)]
+    login: bool,
 }
 
 #[tokio::main]
@@ -66,6 +70,13 @@ async fn main() {
         "\n\n==== J.A.R.V.I.S.H. STARTED at [{}] ====\n",
         session_key
     );
+
+    // ログインシェルなら /etc/paths・/etc/paths.d を PATH に反映する。
+    // config.toml の [export]（Shell::new 内で適用）より前に行い、ユーザーの prepend を優先する。
+    let argv0 = std::env::args_os().next().unwrap_or_default();
+    if shell::path_helper::is_login_shell(&argv0, args.login) {
+        shell::path_helper::apply_login_path();
+    }
 
     let rc_options = RcOptions {
         rcfile: args.rcfile,

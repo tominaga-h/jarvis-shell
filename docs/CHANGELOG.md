@@ -5,6 +5,23 @@
 
 ## [Unreleased]
 
+## [v2.0.3](https://github.com/tominaga-h/jarvis-shell/releases/tag/v2.0.3) - 2026-12-18
+
+### Added
+
+- ログインシェル起動時（`argv[0]` が `-` 始まり、または `-l` / `--login`）に macOS の `path_helper` 相当の処理を行い、`/etc/paths`・`/etc/paths.d` を PATH に反映
+
+### Fixed
+
+- `ls file?` など末尾が `?` グロブのコマンドを自然言語と誤判定していた問題を修正
+- `echo おやすみ` など末尾が日本語の別れの挨拶のコマンドを Goodbye と誤判定していた問題を修正
+- `unset` に不正な名前（例: `FOO=bar`）を渡すと panic していた問題を修正（エラーを返して終了コード 1）
+
+### Changed
+
+- auto-improve ワークフローが Issue を実装せず中断した場合にジョブを失敗扱いにする
+- code-review ワークフローが claude[bot] の PR もレビュー対象にする
+
 ## [v2.0.2](https://github.com/tominaga-h/jarvis-shell/releases/tag/v2.0.2) - 2026-12-12
 
 ### Added

@@ -263,6 +263,19 @@ mod tests {
     }
 
     #[test]
+    fn classify_command_with_trailing_glob_question_is_command() {
+        let c = test_classifier();
+        assert_eq!(c.classify("ls file?"), InputType::Command);
+        assert_eq!(c.classify("rm -f log.?"), InputType::Command);
+        // 疑問詞で始まる PATH 上のコマンド名は自然言語のまま
+        assert_eq!(
+            c.classify("which file is this?"),
+            InputType::NaturalLanguage
+        );
+        assert_eq!(c.classify("who is this?"), InputType::NaturalLanguage);
+    }
+
+    #[test]
     fn classify_request_patterns() {
         let c = test_classifier();
         assert_eq!(
@@ -403,6 +416,20 @@ mod tests {
         assert_eq!(c.classify("hey jarvis, bye"), InputType::Goodbye);
         assert_eq!(c.classify("j, bye"), InputType::Goodbye);
         assert_eq!(c.classify("jarvis, おやすみ"), InputType::Goodbye);
+    }
+
+    #[test]
+    fn classify_command_ending_with_japanese_goodbye_is_not_goodbye() {
+        let c = test_classifier();
+        assert_eq!(c.classify("echo おやすみ"), InputType::Command);
+        assert_eq!(c.classify("git commit -m おつかれ"), InputType::Command);
+    }
+
+    #[test]
+    fn classify_japanese_goodbye_without_spaces_still_goodbye() {
+        let c = test_classifier();
+        assert_eq!(c.classify("みなさんおつかれ"), InputType::Goodbye);
+        assert_eq!(c.classify("jarvis, おつかれさま"), InputType::Goodbye);
     }
 
     #[test]

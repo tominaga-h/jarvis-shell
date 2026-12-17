@@ -56,8 +56,11 @@ impl super::InputClassifier {
             "お疲れさまでした",
         ];
 
+        // 空白を含む入力（`echo おやすみ` 等）は通常コマンドの可能性が高いため、
+        // 末尾一致は空白を含まない body に限定する。
+        let has_whitespace = body.contains(char::is_whitespace);
         for pattern in &jp_patterns {
-            if body == *pattern || body.ends_with(pattern) {
+            if body == *pattern || (!has_whitespace && body.ends_with(pattern)) {
                 return true;
             }
         }
@@ -112,27 +115,34 @@ impl super::InputClassifier {
             || lower.starts_with("j ") && !self.is_command_in_path("j")
     }
 
+    const QUESTION_STARTERS: [&'static str; 27] = [
+        "what", "how", "why", "where", "when", "who", "which", "can", "could", "would", "should",
+        "shall", "is", "are", "was", "were", "am", "do", "does", "did", "tell", "explain",
+        "describe", "show", "please", "help", "j",
+    ];
+
     /// 自然言語パターン（疑問詞、依頼表現 等）にマッチするかを判定する。
     pub(super) fn is_natural_language_pattern(&self, input: &str) -> bool {
         let lower = input.to_lowercase();
 
-        if lower.ends_with('?') {
-            return true;
-        }
-
         let first_word = lower.split_whitespace().next().unwrap_or("");
 
-        let has_multiple_words = lower.contains(' ');
-        if has_multiple_words {
-            let question_starters = [
-                "what", "how", "why", "where", "when", "who", "which", "can", "could", "would",
-                "should", "shall", "is", "are", "was", "were", "am", "do", "does", "did", "tell",
-                "explain", "describe", "show", "please", "help",
-            ];
+        if lower.ends_with('?') {
+            // `ls file?` のような `?` グロブ: 先頭が PATH 上のコマンド（疑問詞でない）で、
+            // 末尾トークンが `?` 単独ではなく引数として続くものはコマンドとして扱う。
+            let last = lower.split_whitespace().last().unwrap_or("");
+            let is_glob_arg = lower.contains(' ') && last.len() > 1 && last != first_word;
+            return !(is_glob_arg
+                && !Self::QUESTION_STARTERS.contains(&first_word)
+                && self.is_command_in_path(first_word));
+        }
 
-            if question_starters.contains(&first_word) && !self.is_command_in_path(first_word) {
-                return true;
-            }
+        let has_multiple_words = lower.contains(' ');
+        if has_multiple_words
+            && Self::QUESTION_STARTERS.contains(&first_word)
+            && !self.is_command_in_path(first_word)
+        {
+            return true;
         }
 
         lower.ends_with("して")

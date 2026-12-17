@@ -10,6 +10,7 @@
 //! - [`editor`] — reedline エディタの構築
 //! - [`input`] — 入力ハンドリング（handle_input）
 //! - [`investigate`] — 失敗時のエラー調査
+//! - [`path_helper`] — ログインシェル時の /etc/paths・/etc/paths.d 反映
 //! - [`prewarm`] — 起動時の zsh 補完デーモン prewarm
 //! - [`rc`] — rc.jsh / `source` ビルトイン
 //! - [`reload`] — `source` からの設定再読み込み
@@ -21,6 +22,7 @@ mod construction;
 mod editor;
 mod input;
 mod investigate;
+pub mod path_helper;
 mod prewarm;
 mod rc;
 mod reload;
