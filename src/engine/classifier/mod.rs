@@ -303,6 +303,19 @@ mod tests {
     }
 
     #[test]
+    fn classify_command_ending_with_japanese_nl_suffix_is_command() {
+        let c = test_classifier();
+        assert_eq!(c.classify("echo 何"), InputType::Command);
+        assert_eq!(c.classify("git commit -m 修正して"), InputType::Command);
+        assert_eq!(c.classify("mkdir とは"), InputType::Command);
+        // 空白入りの自然言語はデフォルト判定で引き続き NaturalLanguage
+        assert_eq!(
+            c.classify("このファイル 修正して"),
+            InputType::NaturalLanguage
+        );
+    }
+
+    #[test]
     fn classify_empty_input() {
         let c = test_classifier();
         assert_eq!(c.classify(""), InputType::Command);
