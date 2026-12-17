@@ -6,14 +6,14 @@ use crate::engine::CommandResult;
 #[derive(Parser)]
 #[command(name = "exit", about = "Exit the shell")]
 struct ExitArgs {
-    /// Exit code (0-255, default: 0)
+    /// Exit code (default: 0; taken modulo 256 like bash)
     #[arg(allow_hyphen_values = true)]
     code: Option<String>,
 }
 
 /// exit: REPL ループを終了する。
 /// - 引数なし → 終了コード 0
-/// - `exit N` → 終了コード N（0〜255。範囲外は 255 にクランプ）
+/// - `exit N` → 終了コード N（bash と同様に 256 で割った余り。`exit -1` → 255）
 /// - `exit foo` → エラー（数値でない引数）
 /// - `exit --help` → ヘルプ表示（シェルは終了しない）
 pub(super) fn execute(args: &[&str]) -> CommandResult {
@@ -24,11 +24,10 @@ pub(super) fn execute(args: &[&str]) -> CommandResult {
 
     match parsed.code {
         None => CommandResult::exit_with(0),
-        Some(code_str) => match code_str.parse::<i32>() {
+        Some(code_str) => match code_str.parse::<i64>() {
             Ok(code) => {
-                // bash と同様に 0〜255 の範囲にクランプ
-                let code = code.clamp(0, 255);
-                CommandResult::exit_with(code)
+                // bash と同様に下位 8 bit（256 で割った余り）を使う
+                CommandResult::exit_with((code & 0xFF) as i32)
             }
             Err(_) => {
                 let msg = format!("jarvish: exit: {code_str}: numeric argument required\n");
@@ -68,14 +67,27 @@ mod tests {
     }
 
     #[test]
-    fn exit_clamps_out_of_range_code() {
-        let result = execute(&["999"]);
-        assert_eq!(result.action, LoopAction::Exit);
-        assert_eq!(result.exit_code, 255);
+    fn exit_wraps_out_of_range_code_like_bash() {
+        // bash: 256 で割った余り（`code & 0xFF`）
+        for (arg, expected) in [
+            ("-1", 255),
+            ("256", 0),
+            ("257", 1),
+            ("999", 231),
+            ("-256", 0),
+            ("99999999999", 255),
+        ] {
+            let result = execute(&[arg]);
+            assert_eq!(result.action, LoopAction::Exit, "arg={arg}");
+            assert_eq!(result.exit_code, expected, "arg={arg}");
+        }
+    }
 
-        let result = execute(&["-1"]);
+    #[test]
+    fn exit_overflowing_i64_is_numeric_error() {
+        let result = execute(&["99999999999999999999"]);
         assert_eq!(result.action, LoopAction::Exit);
-        assert_eq!(result.exit_code, 0);
+        assert_eq!(result.exit_code, 2);
     }
 
     #[test]
