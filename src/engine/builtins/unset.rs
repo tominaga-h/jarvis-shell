@@ -17,19 +17,32 @@ struct UnsetArgs {
 /// - `unset VAR [VAR2 ...]` → 指定された変数を削除
 /// - `unset` (引数なし) → clap がエラー表示
 /// - 存在しない変数の unset はサイレントに成功 (bash 互換)
+/// - 空文字・`=`・NUL を含む名前は `not a valid identifier` で終了コード 1 (他の名前は処理を続ける)
 pub(super) fn execute(args: &[&str]) -> CommandResult {
     let parsed = match super::parse_args::<UnsetArgs>("unset", args) {
         Ok(a) => a,
         Err(result) => return result,
     };
 
+    let mut stderr = String::new();
     for name in &parsed.names {
+        // `remove_var` は空名・`=`・NUL を含む名前で panic するため事前に検証する
+        if name.is_empty() || name.contains(['=', '\0']) {
+            stderr.push_str(&format!(
+                "jarvish: unset: `{}`: not a valid identifier\n",
+                name.replace('\0', "\\0")
+            ));
+            continue;
+        }
         // SAFETY: シェルプロセス内でシングルスレッドで呼ばれるため安全
         unsafe {
             env::remove_var(name);
         }
     }
 
+    if !stderr.is_empty() {
+        return CommandResult::error(stderr, 1);
+    }
     CommandResult::success(String::new())
 }
 
@@ -113,6 +126,41 @@ mod tests {
     fn unset_no_args_returns_error() {
         let result = execute(&[]);
         assert_ne!(result.exit_code, 0);
+    }
+
+    #[test]
+    fn unset_name_with_equals_returns_error_without_panic() {
+        let r = std::panic::catch_unwind(|| execute(&["FOO=bar"]));
+        let result = r.expect("unset FOO=bar panicked");
+        assert_eq!(result.exit_code, 1);
+        assert!(result.stderr.contains("`FOO=bar`: not a valid identifier"));
+    }
+
+    #[test]
+    fn unset_empty_name_returns_error_without_panic() {
+        let r = std::panic::catch_unwind(|| execute(&[""]));
+        let result = r.expect("unset '' panicked");
+        assert_eq!(result.exit_code, 1);
+        assert!(result.stderr.contains("not a valid identifier"));
+    }
+
+    #[test]
+    fn unset_name_with_nul_returns_error_without_panic() {
+        let r = std::panic::catch_unwind(|| execute(&["A\0B"]));
+        let result = r.expect("unset with NUL panicked");
+        assert_eq!(result.exit_code, 1);
+    }
+
+    #[test]
+    #[serial]
+    fn unset_continues_after_invalid_name() {
+        let _guard = EnvGuard::new("JARVISH_TEST_UNSET_AFTER_INVALID");
+        unsafe {
+            env::set_var("JARVISH_TEST_UNSET_AFTER_INVALID", "x");
+        }
+        let result = execute(&["BAD=name", "JARVISH_TEST_UNSET_AFTER_INVALID"]);
+        assert_eq!(result.exit_code, 1);
+        assert!(env::var("JARVISH_TEST_UNSET_AFTER_INVALID").is_err());
     }
 
     #[test]
