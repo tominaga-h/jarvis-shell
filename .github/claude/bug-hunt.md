@@ -6,6 +6,8 @@
 
 最初に `CLAUDE.md` と `docs/OVERVIEW.md` を読み、プロジェクトの設計方針を把握すること。
 
+> **実行環境について**: これは GitHub Actions の runner 上の実行であり、`CLAUDE.md` の「sandbox 内で cargo を実行しない」ルールの対象外である。`cargo` / `make check` は許可されているので、必ず実行して検証すること。これを理由に中断してはならない。
+
 ## 1. 対象範囲
 
 プロンプトで渡された `TARGET_AREA` の番号に対応するエリアを読む。

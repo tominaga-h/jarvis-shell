@@ -6,6 +6,8 @@
 
 最初に `CLAUDE.md` と `docs/OVERVIEW.md` を読み、プロジェクトの設計方針とコーディング規約を把握すること。
 
+> **実行環境について**: これは GitHub Actions の runner 上の実行であり、`CLAUDE.md` の「sandbox 内で cargo を実行しない」ルールの対象外である。`cargo` / `make check` は許可されているので、必ず実行して検証すること。これを理由に中断してはならない。
+
 ## 1. Issue の把握
 
 `gh issue view <ISSUE_NUMBER> --comments` で内容を読む。
