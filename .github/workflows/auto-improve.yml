@@ -97,3 +97,20 @@ jobs:
             --model claude-sonnet-5-5
             --max-turns 150
             --allowedTools "Read,Glob,Grep,Edit,Write,Bash(cargo:*),Bash(make check),Bash(bash githooks/pre-push.sh:*),Bash(git log:*),Bash(git diff:*),Bash(git show:*),Bash(git status:*),Bash(git switch -c feature/auto-issue-:*),Bash(git add:*),Bash(git commit:*),Bash(git push -u origin feature/auto-issue-:*),Bash(gh issue view:*),Bash(gh issue comment:*),Bash(gh issue edit:*),Bash(gh pr create:*),Bash(gh pr list:*)"
+
+      # Claude が中断（PR 未作成）した場合はジョブを失敗扱いにして、Actions 上で気づけるようにする。
+      # 対象 Issue がない・未マージの自動 PR があるためのスキップは成功のまま。
+      - name: Fail if no PR was created
+        if: steps.target.outputs.number != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NUM: ${{ steps.target.outputs.number }}
+        run: |
+          PR=$(gh pr list --state open --base develop --head "feature/auto-issue-$NUM" \
+            --json url --jq '.[0].url // empty')
+          if [ -z "$PR" ]; then
+            echo "::error::Issue #$NUM was not implemented (no PR created). See the issue comments for the reason."
+            exit 1
+          fi
+          echo "PR created: $PR"
