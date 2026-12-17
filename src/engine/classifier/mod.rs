@@ -263,6 +263,19 @@ mod tests {
     }
 
     #[test]
+    fn classify_command_with_trailing_glob_question_is_command() {
+        let c = test_classifier();
+        assert_eq!(c.classify("ls file?"), InputType::Command);
+        assert_eq!(c.classify("rm -f log.?"), InputType::Command);
+        // 疑問詞で始まる PATH 上のコマンド名は自然言語のまま
+        assert_eq!(
+            c.classify("which file is this?"),
+            InputType::NaturalLanguage
+        );
+        assert_eq!(c.classify("who is this?"), InputType::NaturalLanguage);
+    }
+
+    #[test]
     fn classify_request_patterns() {
         let c = test_classifier();
         assert_eq!(
