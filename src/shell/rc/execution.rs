@@ -174,6 +174,18 @@ impl Shell {
         }
     }
 
+    /// フック用: 1行を分類器・履歴・終了コード更新なしで実行する。
+    /// 戻り値は `(終了コード, exit/restart が要求されたか)`。
+    pub(in crate::shell) fn run_hook_line(&mut self, line: &str) -> (i32, bool) {
+        match self.run_rc_line(line) {
+            RcLineOutcome::Ran(result) => (
+                result.exit_code,
+                matches!(result.action, LoopAction::Exit | LoopAction::Restart),
+            ),
+            RcLineOutcome::Exit => (0, true),
+        }
+    }
+
     /// 1行を分類器を経由せずに実行する決定コア。
     fn run_rc_line(&mut self, line: &str) -> RcLineOutcome {
         let expanded = match self.aliases.read() {

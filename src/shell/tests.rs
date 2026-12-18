@@ -765,3 +765,187 @@ fn shutdown_zsh_daemon_gate_blocks_late_prewarm_insertion_end_to_end() {
              daemon in the slot (S5 acceptance criteria 1-3)"
     );
 }
+
+// ── hook (precmd / chpwd) ──
+
+mod hook_tests {
+    use std::sync::atomic::Ordering;
+
+    use serial_test::serial;
+
+    use crate::engine::builtins::cwd::test_helpers::CwdGuard;
+    use crate::engine::builtins::hook::HookEvent;
+    use crate::engine::{CommandResult, LoopAction};
+    use crate::shell::{RcOptions, Shell};
+
+    /// HOME / XDG を一時ディレクトリに向けて Shell を構築し、終了時に環境を復元するガード。
+    struct TestShell {
+        shell: Shell,
+        _home: tempfile::TempDir,
+        _cwd: CwdGuard,
+        saved: Vec<(&'static str, Option<String>)>,
+    }
+
+    impl TestShell {
+        fn new() -> Self {
+            let cwd = CwdGuard::new();
+            let home = tempfile::tempdir().expect("tempdir");
+            let keys = ["HOME", "XDG_DATA_HOME", "XDG_CONFIG_HOME"];
+            let saved = keys
+                .iter()
+                .map(|k| (*k, std::env::var(k).ok()))
+                .collect::<Vec<_>>();
+            std::env::set_var("HOME", home.path());
+            std::env::set_var("XDG_DATA_HOME", home.path().join("data"));
+            std::env::set_var("XDG_CONFIG_HOME", home.path().join("config"));
+            let shell = Shell::new(
+                false,
+                0,
+                RcOptions {
+                    rcfile: None,
+                    no_rc: true,
+                },
+                false,
+            );
+            Self {
+                shell,
+                _home: home,
+                _cwd: cwd,
+                saved,
+            }
+        }
+
+        fn run(&mut self, line: &str) -> CommandResult {
+            self.shell
+                .try_shell_builtins(line)
+                .or_else(|| crate::engine::try_builtin(line))
+                .unwrap_or_else(|| crate::engine::execute(line))
+        }
+    }
+
+    impl Drop for TestShell {
+        fn drop(&mut self) {
+            for (k, v) in &self.saved {
+                match v {
+                    Some(v) => std::env::set_var(k, v),
+                    None => std::env::remove_var(k),
+                }
+            }
+        }
+    }
+
+    #[test]
+    #[serial]
+    fn precmd_runs_registered_command() {
+        let mut t = TestShell::new();
+        std::env::remove_var("JV_HOOK_X");
+        assert_eq!(t.run("hook add precmd 'export JV_HOOK_X=1'").exit_code, 0);
+        assert!(std::env::var("JV_HOOK_X").is_err());
+        t.shell.run_hooks(HookEvent::Precmd);
+        assert_eq!(std::env::var("JV_HOOK_X").as_deref(), Ok("1"));
+        std::env::remove_var("JV_HOOK_X");
+    }
+
+    #[test]
+    #[serial]
+    fn hook_add_stores_command_verbatim_and_dedups() {
+        let mut t = TestShell::new();
+        let cmd = r#"eval "$(mise hook-env -s bash)""#;
+        t.run(&format!("hook add precmd '{cmd}'"));
+        t.run(&format!("hook add precmd '{cmd}'"));
+        assert_eq!(t.shell.hooks.hooks(HookEvent::Precmd), [cmd]);
+        assert_eq!(t.run(&format!("hook remove precmd '{cmd}'")).exit_code, 0);
+        assert_eq!(t.run("hook remove precmd nope").exit_code, 1);
+    }
+
+    #[test]
+    #[serial]
+    fn chpwd_fires_only_when_directory_changes() {
+        let mut t = TestShell::new();
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().canonicalize().unwrap();
+        std::env::remove_var("JV_CHPWD_N");
+        t.run("hook add chpwd 'export JV_CHPWD_N=fired'");
+
+        // 実際に移動 -> 発火
+        assert_eq!(t.run(&format!("cd {}", target.display())).exit_code, 0);
+        assert_eq!(std::env::var("JV_CHPWD_N").as_deref(), Ok("fired"));
+
+        // 同じディレクトリへの cd -> 発火しない
+        std::env::remove_var("JV_CHPWD_N");
+        assert_eq!(t.run(&format!("cd {}", target.display())).exit_code, 0);
+        assert!(std::env::var("JV_CHPWD_N").is_err());
+
+        // 失敗した cd -> 発火しない
+        let missing = target.join("does-not-exist");
+        assert_ne!(t.run(&format!("cd {}", missing.display())).exit_code, 0);
+        assert!(std::env::var("JV_CHPWD_N").is_err());
+    }
+
+    #[test]
+    #[serial]
+    fn hooks_do_not_touch_exit_code_duration_or_history() {
+        let mut t = TestShell::new();
+        t.shell.last_exit_code.store(42, Ordering::Relaxed);
+        t.shell.cmd_duration_ms.store(7, Ordering::Relaxed);
+        t.run("hook add precmd 'false'");
+        t.run("hook add precmd 'export JV_HOOK_OK=1'");
+
+        let count_before = history_count(&t);
+        t.shell.run_hooks(HookEvent::Precmd);
+        assert_eq!(t.shell.last_exit_code.load(Ordering::Relaxed), 42);
+        assert_eq!(t.shell.cmd_duration_ms.load(Ordering::Relaxed), 7);
+        assert_eq!(history_count(&t), count_before);
+        // 失敗フックの後も残りのフックは実行される
+        assert_eq!(std::env::var("JV_HOOK_OK").as_deref(), Ok("1"));
+        std::env::remove_var("JV_HOOK_OK");
+
+        // 対照: 通常の履歴記録は件数を増やす（カウント方法の健全性確認）
+        t.shell.interactive = true;
+        t.shell
+            .record_history("echo hi", &CommandResult::success(String::new()));
+        assert_eq!(history_count(&t), count_before + 1);
+    }
+
+    fn history_count(t: &TestShell) -> i64 {
+        let db = crate::storage::BlackBox::data_dir().join("history.db");
+        let conn = rusqlite::Connection::open(db).unwrap();
+        let _ = t;
+        conn.query_row("SELECT COUNT(*) FROM command_history", [], |r| r.get(0))
+            .unwrap()
+    }
+
+    #[test]
+    #[serial]
+    fn hook_running_flag_prevents_reentrancy() {
+        let mut t = TestShell::new();
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().canonicalize().unwrap();
+        let sub = target.join("sub");
+        std::fs::create_dir(&sub).unwrap();
+        std::env::set_var("JV_RE_N", "0");
+        // chpwd フックが cd を実行しても、さらに chpwd は発火しない
+        t.run(&format!("hook add chpwd 'cd {}'", sub.display()));
+        t.run("hook add chpwd 'export JV_RE_N=1'");
+        t.run(&format!("cd {}", target.display()));
+        assert_eq!(std::env::var("JV_RE_N").as_deref(), Ok("1"));
+        assert!(!t.shell.running_hooks);
+        assert_eq!(
+            std::env::current_dir().unwrap().canonicalize().unwrap(),
+            sub
+        );
+        std::env::remove_var("JV_RE_N");
+    }
+
+    #[test]
+    #[serial]
+    fn exit_request_in_hook_is_ignored() {
+        let mut t = TestShell::new();
+        t.run("hook add precmd 'exit 3'");
+        t.run("hook add precmd 'export JV_AFTER_EXIT=1'");
+        t.shell.run_hooks(HookEvent::Precmd);
+        assert_eq!(std::env::var("JV_AFTER_EXIT").as_deref(), Ok("1"));
+        std::env::remove_var("JV_AFTER_EXIT");
+        let _ = LoopAction::Exit;
+    }
+}

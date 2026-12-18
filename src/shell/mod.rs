@@ -8,6 +8,7 @@
 //! - [`ai_router`] — AI コマンドのルーティング
 //! - [`construction`] — `Shell::new` と関連ヘルパー
 //! - [`editor`] — reedline エディタの構築
+//! - [`hooks`] — `hook` ビルトインで登録された precmd / chpwd フックの実行
 //! - [`input`] — 入力ハンドリング（handle_input）
 //! - [`investigate`] — 失敗時のエラー調査
 //! - [`path_helper`] — ログインシェル時の /etc/paths・/etc/paths.d 反映
@@ -20,6 +21,7 @@
 mod ai_router;
 mod construction;
 mod editor;
+mod hooks;
 mod input;
 mod investigate;
 pub mod path_helper;
@@ -141,6 +143,10 @@ pub struct Shell {
     /// `run_rc_script_sync` が加算・復元する。`MAX_SOURCE_DEPTH` を
     /// 超えるネストを検出して無限ループ（自己 source 等）を防ぐために使う。
     source_depth: usize,
+    /// `hook` ビルトインで登録された precmd / chpwd フック。
+    hooks: crate::engine::builtins::hook::HookRegistry,
+    /// フック実行中か（フックからのフック再発火を防ぐ再入ガード）。
+    running_hooks: bool,
     /// 対話セッションか否か（`main.rs` が `args.command.is_none()`（`-c`
     /// 未指定）のとき `true`）。`-c '<command>'` による非対話単体実行では
     /// `false`。`nvim` などの外部ツールがファイル glob 展開のために

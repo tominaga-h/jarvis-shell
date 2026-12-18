@@ -182,6 +182,8 @@ impl Shell {
             cleanup_config: config.cleanup,
             rc_options,
             source_depth: 0,
+            hooks: Default::default(),
+            running_hooks: false,
             interactive,
         }
     }
