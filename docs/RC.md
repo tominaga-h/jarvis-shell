@@ -34,6 +34,27 @@ complete -c mycmd -s v -l verbose -d 'Verbose output'
 complete -c mycmd -a 'start stop restart' -d 'Subcommand'
 ```
 
+## `eval` and `hook`: activate-style tools (mise, direnv, brew, ...)
+
+Tools such as `brew shellenv`, `pyenv init`, `mise` and `direnv` print a shell script and expect the shell to evaluate it. Jarvish does not interpret that script itself; it hands it to bash and imports the result.
+
+- **`eval <script...>`** — joins the arguments with spaces and runs them with `bash --noprofile --norc`. Afterwards the **environment variable** and **alias** differences are applied to Jarvish (`PWD`, `OLDPWD`, `SHLVL`, `_`, `SHELLOPTS`, `PPID` and `BASH*` are ignored). The script's own output is shown as usual. The exit code is bash's; changes made before a failure are still applied. If bash is missing, `eval` prints an error and returns 127.
+  - **Limits**: shell functions, `cd`, shell options and key bindings are *not* imported. Tools that rely on them (zoxide, atuin, starship init, nvm) are not supported. `mise activate` only defines a function and a hook, so use `hook add precmd` below instead.
+- **`hook add <precmd|chpwd> <command>`** — registers a Jarvish command line. `precmd` runs right before every prompt (starting with the first one after `rc.jsh` and `[startup].commands`); `chpwd` runs after `cd`/`cdj`/`pushd`/`popd` actually changes the directory. Hooks run in registration order, bypass the AI classifier, are not recorded to history and do not change the exit code shown in the prompt. A failing hook prints one warning line and the rest still run. Adding the same hook twice is ignored, so re-`source`-ing `rc.jsh` is safe.
+  - `hook list`, `hook remove <event> <command>`, `hook clear [event]`.
+
+```sh
+# ~/.config/jarvish/rc.jsh
+
+# Set once at startup
+eval "$(brew shellenv)"
+eval "$(pyenv init - bash)"
+
+# Re-evaluate on every prompt (switches per directory)
+hook add precmd 'eval "$(mise hook-env -s bash)"'
+hook add precmd 'eval "$(direnv export bash)"'
+```
+
 ## `source`: reload config, or run a script
 
 `source <path>` dispatches on the file's extension:

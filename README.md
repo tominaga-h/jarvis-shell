@@ -87,6 +87,7 @@ $ show me which process is listening on port 3000
 - Async Git prompt (Stale-While-Revalidate), so large repos do not stall the prompt
 - Full PTY: `vim`, `top`, `ssh` work natively; `Ctrl+C` interrupts only the child process
 - Glob and brace expansion (`cp *.{txt,md} backup/`), aliases, `export`, `rc.jsh` startup script
+- `eval` / `hook` builtins for activate-style tools (`brew shellenv`, mise, direnv)
 - Login shell: when started with `--login` / `-l` (or argv0 starting with `-`), applies `/etc/paths` and `/etc/paths.d` to `PATH` like macOS `path_helper`
 - Tab completion for hundreds of CLIs via [carapace](https://github.com/carapace-sh/carapace) or your existing zsh completion functions
 - `cdj` fuzzy directory jumping over your real `cd` history

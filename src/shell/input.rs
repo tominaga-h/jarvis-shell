@@ -15,7 +15,9 @@ use crate::cli::completer::registry::CompletionRegistry;
 use crate::cli::prompt::starship::CMD_DURATION_NONE;
 
 use crate::cli::jarvis::{jarvis_ask_typo_correction, TypoAction};
-use crate::engine::builtins::{alias, cd, cdj, complete, dirstack, source, unalias, which_type};
+use crate::engine::builtins::{
+    alias, cd, cdj, complete, dirstack, eval, hook, source, unalias, which_type,
+};
 use crate::engine::classifier::{is_ai_goodbye_response, InputType};
 use crate::engine::dispatch::{AiPipeMode, AiPipeRequest};
 use crate::engine::expand;
@@ -223,7 +225,7 @@ impl Shell {
 
     /// Shell 状態を操作するビルトインをインターセプトする。
     ///
-    /// 対象: alias / unalias / source / cd / pushd / popd / dirs / complete
+    /// 対象: alias / eval / unalias / source / cd / pushd / popd / dirs / complete
     ///
     /// 先頭ワードが対象コマンドであり、かつパイプ・リダイレクト等を
     /// 含まない単純なコマンドの場合に `Some(CommandResult)` を返す。
@@ -233,6 +235,8 @@ impl Shell {
         if !matches!(
             first_word,
             "alias"
+                | "eval"
+                | "hook"
                 | "unalias"
                 | "source"
                 | "cd"
@@ -300,6 +304,7 @@ impl Shell {
         }
         let args: Vec<&str> = expanded[1..].iter().map(|s| s.as_str()).collect();
 
+        let dir_before = std::env::current_dir().ok();
         let result = match first_word {
             "alias" => {
                 let Ok(mut guard) = self.aliases.write() else {
@@ -308,6 +313,14 @@ impl Shell {
                     return Some(CommandResult::error(msg, 1));
                 };
                 alias::execute_with_aliases(&args, &mut guard)
+            }
+            "eval" => {
+                let Ok(mut guard) = self.aliases.write() else {
+                    let msg = "jarvish: eval: internal error: lock poisoned\n".to_string();
+                    eprint!("{msg}");
+                    return Some(CommandResult::error(msg, 1));
+                };
+                eval::execute_with_aliases(&args, &mut guard)
             }
             "unalias" => {
                 let Ok(mut guard) = self.aliases.write() else {
@@ -346,8 +359,17 @@ impl Shell {
                 which_type::execute_type(&args, &guard)
             }
             "complete" => run_complete_builtin(&self.complete_registry, &args),
+            "hook" => hook::execute_with_registry(&args, &mut self.hooks),
             _ => unreachable!(),
         };
+
+        // cd 系でディレクトリが実際に変わったら chpwd フックを発火する
+        if matches!(first_word, "cd" | "cdj" | "pushd" | "popd")
+            && result.exit_code == 0
+            && std::env::current_dir().ok() != dir_before
+        {
+            self.run_hooks(hook::HookEvent::Chpwd);
+        }
 
         debug!(
             command = %first_word,
@@ -366,7 +388,7 @@ impl Shell {
     /// （上下矢印キーの履歴補完）に混入してしまうため。bash/zsh でも
     /// 非対話実行は履歴対象外であり、それと同じ挙動。`self.interactive`
     /// の詳細は `Shell` 構造体のフィールド定義（`src/shell/mod.rs`）参照。
-    fn record_history(&self, line: &str, result: &CommandResult) {
+    pub(super) fn record_history(&self, line: &str, result: &CommandResult) {
         if !self.interactive {
             return;
         }

@@ -186,6 +186,9 @@ impl Shell {
                 break;
             }
 
+            // precmd フック（プロンプト表示の直前）
+            self.run_hooks(crate::engine::builtins::hook::HookEvent::Precmd);
+
             let signal = tokio::task::block_in_place(|| self.editor.read_line(&self.prompt));
 
             // read_line の完了後にシグナルフラグをチェック

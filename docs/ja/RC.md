@@ -34,6 +34,27 @@ complete -c mycmd -s v -l verbose -d 'Verbose output'
 complete -c mycmd -a 'start stop restart' -d 'Subcommand'
 ```
 
+## `eval` と `hook`: activate 系ツール（mise、direnv、brew など）
+
+`brew shellenv`、`pyenv init`、`mise`、`direnv` などはシェルスクリプトを出力し、シェルに評価させる前提で作られています。Jarvish はそのスクリプトを自分では解釈せず、bash に実行させて結果を取り込みます。
+
+- **`eval <script...>`** — 引数を空白で連結し、`bash --noprofile --norc` で実行します。実行後、**環境変数**と **alias** の差分を Jarvish に反映します（`PWD`、`OLDPWD`、`SHLVL`、`_`、`SHELLOPTS`、`PPID`、`BASH*` は無視します）。スクリプト自身の出力はそのまま表示されます。終了コードは bash のものを返し、失敗してもそれまでの変更は反映されます。bash が見つからない場合はエラーを表示して 127 を返します。
+  - **制限**: シェル関数、`cd`、シェルオプション、キーバインドは取り込みません。これらに頼るツール（zoxide、atuin、starship init、nvm）には対応していません。`mise activate` も関数とフックを定義するだけなので、代わりに下記の `hook add precmd` を使ってください。
+- **`hook add <precmd|chpwd> <command>`** — Jarvish のコマンド行を登録します。`precmd` は毎回プロンプトを表示する直前に実行されます（`rc.jsh` と `[startup].commands` の後の最初のプロンプトから）。`chpwd` は `cd`/`cdj`/`pushd`/`popd` で実際にディレクトリが変わった後に実行されます。フックは登録順に実行され、AI 分類器を通らず、履歴にも記録されず、プロンプトに表示される終了コードも変えません。失敗したフックは警告を1行表示し、残りのフックは実行を続けます。同じフックを二重に登録しても無視されるため、`rc.jsh` を `source` し直しても安全です。
+  - `hook list`、`hook remove <event> <command>`、`hook clear [event]`
+
+```sh
+# ~/.config/jarvish/rc.jsh
+
+# 起動時に一度だけ設定する
+eval "$(brew shellenv)"
+eval "$(pyenv init - bash)"
+
+# プロンプトごとに評価し直す（ディレクトリごとに切り替わる）
+hook add precmd 'eval "$(mise hook-env -s bash)"'
+hook add precmd 'eval "$(direnv export bash)"'
+```
+
 ## `source`: 設定の再読み込み、またはスクリプトの実行
 
 `source <path>` はファイルの拡張子で挙動が分岐します:

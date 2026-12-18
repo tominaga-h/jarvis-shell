@@ -33,6 +33,10 @@ pub(in crate::shell) const TEMPLATE: &str = r#"# jarvish rc.jsh — startup scri
 # flag reference: -c/-s/-l/-a/-d/-n)
 # complete -c mycmd -s v -l verbose -d 'Verbose output'
 #
+# ── eval / hook: activate-style tools (see docs/RC.md) ────────────────
+# eval "$(brew shellenv)"
+# hook add precmd 'eval "$(mise hook-env -s bash)"'
+#
 # A failing line prints its error and line number but does NOT stop the
 # rest of the script — every remaining line still runs.
 "#;
