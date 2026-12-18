@@ -145,14 +145,19 @@ impl super::InputClassifier {
             return true;
         }
 
-        lower.ends_with("して")
-            || lower.ends_with("してください")
-            || lower.ends_with("とは")
-            || lower.ends_with("教えて")
-            || lower.ends_with("ですか")
-            || lower.ends_with("ますか")
-            || lower.ends_with("なに")
-            || lower.ends_with("何")
+        // 空白を含む入力（`echo 何`、`git commit -m 修正して` 等）は通常コマンドの
+        // 可能性が高いため、日本語語尾の末尾一致は空白を含まない入力に限定する
+        // （Goodbye 判定と同じ方針）。空白入りの自然言語は、後段の PATH 解決でも
+        // コマンドにならなければデフォルトで NaturalLanguage になる。
+        !lower.contains(char::is_whitespace)
+            && (lower.ends_with("して")
+                || lower.ends_with("してください")
+                || lower.ends_with("とは")
+                || lower.ends_with("教えて")
+                || lower.ends_with("ですか")
+                || lower.ends_with("ますか")
+                || lower.ends_with("なに")
+                || lower.ends_with("何"))
     }
 
     /// 先頭トークンがパス実行パターン（./foo, ../foo, /usr/bin/foo, ~/foo）か。
