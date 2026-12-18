@@ -128,13 +128,15 @@ impl super::InputClassifier {
         let first_word = lower.split_whitespace().next().unwrap_or("");
 
         if lower.ends_with('?') {
-            // `ls file?` のような `?` グロブ: 先頭が PATH 上のコマンド（疑問詞でない）で、
-            // 末尾トークンが `?` 単独ではなく引数として続くものはコマンドとして扱う。
+            // `ls file?` のような `?` グロブ: 先頭が PATH 上のコマンド（疑問詞でない）
+            // またはパス実行（`~/bin/tool file?`、`./script.sh log.?` 等。`which` は
+            // `~` を展開しないため PATH 解決では拾えない）で、末尾トークンが `?`
+            // 単独ではなく引数として続くものはコマンドとして扱う。
             let last = lower.split_whitespace().last().unwrap_or("");
             let is_glob_arg = lower.contains(' ') && last.len() > 1 && last != first_word;
             return !(is_glob_arg
                 && !Self::QUESTION_STARTERS.contains(&first_word)
-                && self.is_command_in_path(first_word));
+                && (self.is_command_in_path(first_word) || Self::is_path_execution(first_word)));
         }
 
         let has_multiple_words = lower.contains(' ');

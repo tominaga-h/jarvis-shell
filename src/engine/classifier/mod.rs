@@ -267,6 +267,11 @@ mod tests {
         let c = test_classifier();
         assert_eq!(c.classify("ls file?"), InputType::Command);
         assert_eq!(c.classify("rm -f log.?"), InputType::Command);
+        // パス実行コマンドの末尾 `?` グロブもコマンド（#110）
+        assert_eq!(c.classify("~/bin/tool file?"), InputType::Command);
+        assert_eq!(c.classify("./script.sh log.?"), InputType::Command);
+        assert_eq!(c.classify("../bin/tool file?"), InputType::Command);
+        assert_eq!(c.classify("/usr/local/bin/tool file?"), InputType::Command);
         // 疑問詞で始まる PATH 上のコマンド名は自然言語のまま
         assert_eq!(
             c.classify("which file is this?"),
