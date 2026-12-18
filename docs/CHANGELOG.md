@@ -5,6 +5,22 @@
 
 ## [Unreleased]
 
+## [v2.1.0](https://github.com/tominaga-h/jarvis-shell/releases/tag/v2.1.0) - 2026-12-18
+
+### Added
+
+- `eval` ビルトイン: スクリプトを `bash --noprofile --norc` で実行し、環境変数・alias の差分を取り込む（`brew shellenv`・`pyenv init` などに対応）
+- `hook` ビルトイン: `precmd`（プロンプト表示直前）/ `chpwd`（ディレクトリ変更後）フックを登録・一覧・削除する（mise・direnv などに対応）
+
+### Fixed
+
+- `echo 何` や `git commit -m 修正して` など末尾が日本語の語尾のコマンドを自然言語と誤判定していた問題を修正
+- `exit` の範囲外の終了コードを 255 にクランプせず、bash と同様に 256 で割った余りにする（例: `exit 256` → 0）
+
+### Changed
+
+- `eval` / `hook` の使い方を README・RC.md（英語・日本語）に追記
+
 ## [v2.0.3](https://github.com/tominaga-h/jarvis-shell/releases/tag/v2.0.3) - 2026-12-18
 
 ### Added
