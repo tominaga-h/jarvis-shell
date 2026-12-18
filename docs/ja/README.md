@@ -87,6 +87,7 @@ $ ポート 3000 を使っているプロセスを見せて
 - 非同期 Git プロンプト（Stale-While-Revalidate）。巨大リポジトリでもプロンプトが止まらない
 - フル PTY 対応。`vim`、`top`、`ssh` がそのまま動き、`Ctrl+C` は子プロセスだけを止める
 - グロブ・ブレース展開（`cp *.{txt,md} backup/`）、alias、`export`、起動スクリプト `rc.jsh`
+- activate 系ツール（`brew shellenv`、mise、direnv）向けの `eval` / `hook` ビルトイン
 - ログインシェル: `--login` / `-l`（または argv0 が `-` 始まり）で起動すると、macOS の `path_helper` と同様に `/etc/paths`・`/etc/paths.d` を `PATH` に反映
 - [carapace](https://github.com/carapace-sh/carapace) または既存の zsh 補完関数による数百 CLI の Tab 補完
 - 実際の `cd` 履歴からファジー検索でジャンプする `cdj`
