@@ -15,7 +15,9 @@ use crate::cli::completer::registry::CompletionRegistry;
 use crate::cli::prompt::starship::CMD_DURATION_NONE;
 
 use crate::cli::jarvis::{jarvis_ask_typo_correction, TypoAction};
-use crate::engine::builtins::{alias, cd, cdj, complete, dirstack, source, unalias, which_type};
+use crate::engine::builtins::{
+    alias, cd, cdj, complete, dirstack, eval, source, unalias, which_type,
+};
 use crate::engine::classifier::{is_ai_goodbye_response, InputType};
 use crate::engine::dispatch::{AiPipeMode, AiPipeRequest};
 use crate::engine::expand;
@@ -223,7 +225,7 @@ impl Shell {
 
     /// Shell 状態を操作するビルトインをインターセプトする。
     ///
-    /// 対象: alias / unalias / source / cd / pushd / popd / dirs / complete
+    /// 対象: alias / eval / unalias / source / cd / pushd / popd / dirs / complete
     ///
     /// 先頭ワードが対象コマンドであり、かつパイプ・リダイレクト等を
     /// 含まない単純なコマンドの場合に `Some(CommandResult)` を返す。
@@ -233,6 +235,7 @@ impl Shell {
         if !matches!(
             first_word,
             "alias"
+                | "eval"
                 | "unalias"
                 | "source"
                 | "cd"
@@ -308,6 +311,14 @@ impl Shell {
                     return Some(CommandResult::error(msg, 1));
                 };
                 alias::execute_with_aliases(&args, &mut guard)
+            }
+            "eval" => {
+                let Ok(mut guard) = self.aliases.write() else {
+                    let msg = "jarvish: eval: internal error: lock poisoned\n".to_string();
+                    eprint!("{msg}");
+                    return Some(CommandResult::error(msg, 1));
+                };
+                eval::execute_with_aliases(&args, &mut guard)
             }
             "unalias" => {
                 let Ok(mut guard) = self.aliases.write() else {

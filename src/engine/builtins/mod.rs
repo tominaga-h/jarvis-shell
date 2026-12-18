@@ -5,6 +5,7 @@ pub(crate) mod cdj;
 pub(crate) mod complete;
 mod cwd;
 pub(crate) mod dirstack;
+pub(crate) mod eval;
 mod exit;
 mod export;
 mod help;
@@ -31,6 +32,10 @@ pub(crate) const BUILTIN_COMMANDS: &[(&str, &str)] = &[
     ("complete", "Define, list, or erase custom completions"),
     ("cwd", "Print the current working directory"),
     ("dirs", "Display directory stack"),
+    (
+        "eval",
+        "Evaluate a bash script and import its env vars and aliases",
+    ),
     ("exit", "Exit the shell"),
     ("export", "Set or display environment variables"),
     ("help", "Display help for builtin commands"),
@@ -87,6 +92,10 @@ pub fn dispatch_builtin(cmd: &str, args: &[&str]) -> Option<CommandResult> {
         "complete" => Some(complete::execute_standalone_only(args)),
         "cwd" | "pwd" => Some(cwd::execute(args)),
         "dirs" => Some(dirstack::execute_dirs(args, &mut Vec::new())),
+        "eval" => Some(eval::execute_with_aliases(
+            args,
+            &mut std::collections::HashMap::new(),
+        )),
         "exit" => Some(exit::execute(args)),
         "export" => Some(export::execute(args)),
         "help" => Some(help::execute(args)),
@@ -321,7 +330,7 @@ mod tests {
 
     #[test]
     fn builtin_commands_table_is_sorted_and_unique() {
-        assert_eq!(BUILTIN_COMMANDS.len(), 21);
+        assert_eq!(BUILTIN_COMMANDS.len(), 22);
 
         let mut names: Vec<&str> = BUILTIN_COMMANDS.iter().map(|(name, _)| *name).collect();
         let sorted_names = {
