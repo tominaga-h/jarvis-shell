@@ -307,8 +307,11 @@ fn run_eval(script: &str, aliases: &mut HashMap<String, String>) -> CommandResul
         .unwrap_or_default();
     cleanup();
 
-    // ダンプが空（bash が trap 前に殺された等）の場合は何も反映しない
-    if !env_bytes.is_empty() {
+    // ダンプが空（bash が trap 前に殺された、Linux で 128KB 超の変数があり
+    // `env` の exec が E2BIG で失敗した等）の場合は何も反映せず警告する
+    if env_bytes.is_empty() {
+        eprintln!("jarvish: eval: could not read the environment from bash; no changes applied");
+    } else {
         let after = parse_env_dump(&env_bytes);
         apply_env_ops(diff_env(&before, &after));
         for (name, value) in parse_alias_dump(&alias_text) {
@@ -582,9 +585,11 @@ mod tests {
             return;
         }
         clear(&["JV_EVAL_BIG"]);
-        let (code, _) = run("export JV_EVAL_BIG=$(head -c 300000 /dev/zero | tr '\\0' x)");
+        // パイプバッファ（64KB）を超えつつ、Linux の 1 文字列上限
+        // MAX_ARG_STRLEN（128KB）未満に収める。超えると `env` の exec が失敗する。
+        let (code, _) = run("export JV_EVAL_BIG=$(head -c 100000 /dev/zero | tr '\\0' x)");
         assert_eq!(code, 0);
-        assert_eq!(std::env::var("JV_EVAL_BIG").unwrap().len(), 300000);
+        assert_eq!(std::env::var("JV_EVAL_BIG").unwrap().len(), 100000);
         clear(&["JV_EVAL_BIG"]);
     }
 }
