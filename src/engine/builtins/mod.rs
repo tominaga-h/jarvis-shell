@@ -3,13 +3,14 @@ pub(crate) mod cd;
 pub(crate) mod cdhist;
 pub(crate) mod cdj;
 pub(crate) mod complete;
-mod cwd;
+pub(crate) mod cwd;
 pub(crate) mod dirstack;
 pub(crate) mod eval;
 mod exit;
 mod export;
 mod help;
 mod history;
+pub(crate) mod hook;
 mod restart;
 pub(crate) mod source;
 pub(crate) mod unalias;
@@ -40,6 +41,10 @@ pub(crate) const BUILTIN_COMMANDS: &[(&str, &str)] = &[
     ("export", "Set or display environment variables"),
     ("help", "Display help for builtin commands"),
     ("history", "Display or manage command history"),
+    (
+        "hook",
+        "Register commands to run before each prompt or after a directory change",
+    ),
     ("popd", "Pop directory from stack and change to it"),
     ("pushd", "Push directory onto stack and change to it"),
     ("pwd", "Print the current working directory (alias of cwd)"),
@@ -110,6 +115,7 @@ pub fn dispatch_builtin(cmd: &str, args: &[&str]) -> Option<CommandResult> {
         "popd" => Some(dirstack::execute_popd(args, &mut Vec::new())),
         "unset" => Some(unset::execute(args)),
         "history" => Some(history::execute(args)),
+        "hook" => Some(hook::execute_standalone_only(args)),
         "restart" => Some(restart::execute(args)),
         "update" => Some(update::execute(args)),
         "which" => Some(which_type::execute_which(
@@ -330,7 +336,7 @@ mod tests {
 
     #[test]
     fn builtin_commands_table_is_sorted_and_unique() {
-        assert_eq!(BUILTIN_COMMANDS.len(), 22);
+        assert_eq!(BUILTIN_COMMANDS.len(), 23);
 
         let mut names: Vec<&str> = BUILTIN_COMMANDS.iter().map(|(name, _)| *name).collect();
         let sorted_names = {
