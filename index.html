@@ -294,13 +294,11 @@ function apply(lang){
   document.querySelectorAll('[data-doc]').forEach(function(el){el.href=DOCS+(ja?'ja/':'')+el.getAttribute('data-doc')});
   document.querySelectorAll('[data-readme]').forEach(function(el){el.href=ja?DOCS+'ja/README.md':'https://github.com/tominaga-h/jarvis-shell#readme'});
   document.querySelectorAll('.lang [data-lang]').forEach(function(b){b.setAttribute('aria-pressed',String(b.getAttribute('data-lang')===lang))});
-  try{localStorage.setItem('jarvish-lang',lang)}catch(e){}
 }
 var q=new URLSearchParams(location.search).get('lang'),saved=null;
-try{saved=localStorage.getItem('jarvish-lang')}catch(e){}
-var nav=(navigator.languages&&navigator.languages[0])||navigator.language||'en';
-apply(q||saved||(/^ja\b/i.test(nav)?'ja':'en'));
-document.querySelectorAll('.lang [data-lang]').forEach(function(b){b.addEventListener('click',function(){apply(b.getAttribute('data-lang'))})});
+try{saved=localStorage.getItem('jarvish-lang-choice')}catch(e){}
+apply(q||saved||'en');
+document.querySelectorAll('.lang [data-lang]').forEach(function(b){b.addEventListener('click',function(){var l=b.getAttribute('data-lang');apply(l);try{localStorage.setItem('jarvish-lang-choice',l)}catch(e){}})});
 var btn=document.getElementById('copy'),timer;
 if(btn)btn.addEventListener('click',function(){
   var label=btn.querySelector('[data-i18n]');
