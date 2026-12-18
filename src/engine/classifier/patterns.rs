@@ -94,6 +94,8 @@ impl super::InputClassifier {
     ///
     /// "jarvis" / "hey jarvis" の直後が英数字の場合は別コマンド
     /// （例: `jarvish`）とみなしトリガーしない。
+    /// 記号が続く語（例: `jarvis-cli`）も、`jarvis` ちょうどでなく PATH 上にあれば
+    /// 実行したいコマンドとみなしトリガーしない（#117。`j ` と同じ方針）。
     pub(super) fn is_jarvis_trigger(&self, input: &str) -> bool {
         let lower = input.to_lowercase();
 
@@ -109,10 +111,17 @@ impl super::InputClassifier {
                 .get(10)
                 .is_some_and(|b| b.is_ascii_alphanumeric());
 
-        jarvis_word
-            || hey_jarvis_word
-            || lower.starts_with("j,")
-            || lower.starts_with("j ") && !self.is_command_in_path("j")
+        if jarvis_word || hey_jarvis_word {
+            // 呼びかけ候補の語: 先頭の語。`hey jarvis...` なら `hey` の次の語。
+            // PATH 照会は実際に実行される名前（入力どおりの大文字・小文字）で行う。
+            let candidate = input.split_whitespace().nth(usize::from(hey_jarvis_word));
+            let is_other_command = candidate.is_some_and(|word| {
+                !word.eq_ignore_ascii_case("jarvis") && self.is_command_in_path(word)
+            });
+            return !is_other_command;
+        }
+
+        lower.starts_with("j,") || lower.starts_with("j ") && !self.is_command_in_path("j")
     }
 
     const QUESTION_STARTERS: [&'static str; 27] = [
