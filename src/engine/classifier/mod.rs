@@ -575,4 +575,50 @@ mod tests {
             InputType::Goodbye
         );
     }
+
+    fn with_fake_cmds<F: FnOnce(&InputClassifier)>(names: &[&str], f: F) {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join("jarvish_cls_question_glob");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        for n in names {
+            let p = dir.join(n);
+            std::fs::write(&p, "#!/bin/sh\n").unwrap();
+            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let orig = std::env::var("PATH").unwrap();
+        unsafe { std::env::set_var("PATH", format!("{}:{orig}", dir.display())) };
+        let c = InputClassifier::new();
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(&c)));
+        unsafe { std::env::set_var("PATH", &orig) };
+        let _ = std::fs::remove_dir_all(&dir);
+        if let Err(e) = r {
+            std::panic::resume_unwind(e)
+        }
+    }
+
+    #[test]
+    #[serial]
+    fn classify_uppercase_command_with_glob_question() {
+        with_fake_cmds(&["GET"], |c| {
+            assert_eq!(c.classify("GET file"), InputType::Command);
+            assert_eq!(c.classify("GET file?"), InputType::Command);
+        });
+    }
+
+    #[test]
+    fn classify_shell_syntax_ending_with_question_is_command() {
+        let c = test_classifier();
+        assert_eq!(c.classify("false; echo $?"), InputType::Command);
+        assert_eq!(c.classify("make;echo $?"), InputType::Command);
+    }
+
+    #[test]
+    fn classify_question_starter_with_semicolon_stays_natural_language() {
+        let c = test_classifier();
+        assert_eq!(
+            c.classify("what is this; really?"),
+            InputType::NaturalLanguage
+        );
+    }
 }

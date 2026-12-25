@@ -137,6 +137,13 @@ impl super::InputClassifier {
         let first_word = lower.split_whitespace().next().unwrap_or("");
 
         if lower.ends_with('?') {
+            // `false; echo $?` のようなシェル構文を含む入力は、疑問詞始まりでない限り
+            // 自然言語に確定させず、後段の判定（シェル構文シグナル）に任せる。
+            if Self::has_shell_syntax(input) && !Self::QUESTION_STARTERS.contains(&first_word) {
+                return false;
+            }
+            // PATH 解決は実際に実行される名前（入力どおりの大文字・小文字）で行う。
+            let original_first = input.split_whitespace().next().unwrap_or("");
             // `ls file?` のような `?` グロブ: 先頭が PATH 上のコマンド（疑問詞でない）
             // またはパス実行（`~/bin/tool file?`、`./script.sh log.?` 等。`which` は
             // `~` を展開しないため PATH 解決では拾えない）で、末尾トークンが `?`
@@ -145,7 +152,8 @@ impl super::InputClassifier {
             let is_glob_arg = lower.contains(' ') && last.len() > 1 && last != first_word;
             return !(is_glob_arg
                 && !Self::QUESTION_STARTERS.contains(&first_word)
-                && (self.is_command_in_path(first_word) || Self::is_path_execution(first_word)));
+                && (self.is_command_in_path(original_first)
+                    || Self::is_path_execution(first_word)));
         }
 
         let has_multiple_words = lower.contains(' ');
