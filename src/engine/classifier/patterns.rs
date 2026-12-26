@@ -94,6 +94,8 @@ impl super::InputClassifier {
     ///
     /// "jarvis" / "hey jarvis" の直後が英数字の場合は別コマンド
     /// （例: `jarvish`）とみなしトリガーしない。
+    /// 記号が続く語（例: `jarvis-cli`）も、`jarvis` ちょうどでなく PATH 上にあれば
+    /// 実行したいコマンドとみなしトリガーしない（#117。`j ` と同じ方針）。
     pub(super) fn is_jarvis_trigger(&self, input: &str) -> bool {
         let lower = input.to_lowercase();
 
@@ -109,10 +111,17 @@ impl super::InputClassifier {
                 .get(10)
                 .is_some_and(|b| b.is_ascii_alphanumeric());
 
-        jarvis_word
-            || hey_jarvis_word
-            || lower.starts_with("j,")
-            || lower.starts_with("j ") && !self.is_command_in_path("j")
+        if jarvis_word || hey_jarvis_word {
+            // 呼びかけ候補の語: 先頭の語。`hey jarvis...` なら `hey` の次の語。
+            // PATH 照会は実際に実行される名前（入力どおりの大文字・小文字）で行う。
+            let candidate = input.split_whitespace().nth(usize::from(hey_jarvis_word));
+            let is_other_command = candidate.is_some_and(|word| {
+                !word.eq_ignore_ascii_case("jarvis") && self.is_command_in_path(word)
+            });
+            return !is_other_command;
+        }
+
+        lower.starts_with("j,") || lower.starts_with("j ") && !self.is_command_in_path("j")
     }
 
     const QUESTION_STARTERS: [&'static str; 27] = [
@@ -128,6 +137,13 @@ impl super::InputClassifier {
         let first_word = lower.split_whitespace().next().unwrap_or("");
 
         if lower.ends_with('?') {
+            // `false; echo $?` のようなシェル構文を含む入力は、疑問詞始まりでない限り
+            // 自然言語に確定させず、後段の判定（シェル構文シグナル）に任せる。
+            if Self::has_shell_syntax(input) && !Self::QUESTION_STARTERS.contains(&first_word) {
+                return false;
+            }
+            // PATH 解決は実際に実行される名前（入力どおりの大文字・小文字）で行う。
+            let original_first = input.split_whitespace().next().unwrap_or("");
             // `ls file?` のような `?` グロブ: 先頭が PATH 上のコマンド（疑問詞でない）
             // またはパス実行（`~/bin/tool file?`、`./script.sh log.?` 等。`which` は
             // `~` を展開しないため PATH 解決では拾えない）で、末尾トークンが `?`
@@ -136,7 +152,8 @@ impl super::InputClassifier {
             let is_glob_arg = lower.contains(' ') && last.len() > 1 && last != first_word;
             return !(is_glob_arg
                 && !Self::QUESTION_STARTERS.contains(&first_word)
-                && (self.is_command_in_path(first_word) || Self::is_path_execution(first_word)));
+                && (self.is_command_in_path(original_first)
+                    || Self::is_path_execution(first_word)));
         }
 
         let has_multiple_words = lower.contains(' ');

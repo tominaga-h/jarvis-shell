@@ -214,6 +214,111 @@ mod tests {
         assert_eq!(c.classify("hey jarvis"), InputType::NaturalLanguage);
         assert_eq!(c.classify("j, commit please"), InputType::NaturalLanguage);
         assert_eq!(c.classify("jarvis"), InputType::NaturalLanguage);
+        assert_eq!(c.classify("jarvis help"), InputType::NaturalLanguage);
+        assert_eq!(c.classify("jarvis, help"), InputType::NaturalLanguage);
+        assert_eq!(c.classify("hey jarvis, help"), InputType::NaturalLanguage);
+    }
+
+    /// テスト用の PATH 差し替え。Drop で元の PATH に戻し、一時ディレクトリを消す
+    /// （assert が失敗しても PATH を残さないため）。
+    struct TempPathGuard {
+        original_path: String,
+        dir: std::path::PathBuf,
+    }
+
+    impl TempPathGuard {
+        /// `dir_name` の一時ディレクトリに `commands` の実行可能ファイルを作り、
+        /// PATH の先頭に追加する。
+        fn prepend(dir_name: &str, commands: &[&str]) -> Self {
+            use std::fs;
+            use std::os::unix::fs::PermissionsExt;
+
+            let dir = std::env::temp_dir().join(dir_name);
+            let _ = fs::remove_dir_all(&dir);
+            fs::create_dir_all(&dir).unwrap();
+            for cmd in commands {
+                let bin = dir.join(cmd);
+                fs::write(&bin, "#!/bin/sh\nexit 0\n").unwrap();
+                fs::set_permissions(&bin, fs::Permissions::from_mode(0o755)).unwrap();
+            }
+
+            let original_path = std::env::var("PATH").unwrap();
+            unsafe {
+                std::env::set_var("PATH", format!("{}:{original_path}", dir.display()));
+            }
+            Self { original_path, dir }
+        }
+    }
+
+    impl Drop for TempPathGuard {
+        fn drop(&mut self) {
+            unsafe {
+                std::env::set_var("PATH", &self.original_path);
+            }
+            let _ = std::fs::remove_dir_all(&self.dir);
+        }
+    }
+
+    /// Issue #117: `jarvis` の直後に記号が続く PATH 上のコマンドは Command になる。
+    #[test]
+    #[serial]
+    fn bughunt_jarvis_hyphen_command_in_path() {
+        let _guard = TempPathGuard::prepend(
+            "jarvish_test_issue117_jarvis_symbol_cmds",
+            &["jarvis-cli", "jarvis_tool", "jarvis.sh"],
+        );
+        // PATH 変更後に作り、キャッシュの影響を受けないようにする
+        let c = InputClassifier::new();
+
+        assert_eq!(c.classify("jarvis-cli --help"), InputType::Command);
+        assert_eq!(c.classify("jarvis_tool run"), InputType::Command);
+        assert_eq!(c.classify("jarvis.sh"), InputType::Command);
+
+        // `hey jarvis...` では `hey` の次の語を PATH で調べる
+        assert!(
+            !c.is_jarvis_trigger("hey jarvis-cli"),
+            "hey + PATH 上のコマンドは呼びかけではない"
+        );
+        assert!(
+            !c.is_jarvis_trigger("hey jarvis_tool run"),
+            "hey + PATH 上のコマンドは呼びかけではない"
+        );
+    }
+
+    /// `jarvis` ちょうどの語は PATH 上に `jarvis` があっても呼びかけのまま。
+    #[test]
+    #[serial]
+    fn jarvis_exact_word_stays_trigger_even_if_in_path() {
+        let _guard = TempPathGuard::prepend("jarvish_test_issue117_jarvis_exact_cmd", &["jarvis"]);
+        let c = InputClassifier::new();
+        assert!(
+            c.is_command_in_path("jarvis"),
+            "前提: jarvis が PATH 上にある"
+        );
+
+        assert_eq!(c.classify("jarvis"), InputType::NaturalLanguage);
+        assert_eq!(c.classify("jarvis help"), InputType::NaturalLanguage);
+        assert_eq!(c.classify("Jarvis help"), InputType::NaturalLanguage);
+        assert_eq!(c.classify("hey jarvis help"), InputType::NaturalLanguage);
+    }
+
+    /// PATH 上にない `jarvis` + 記号の語はこれまでどおり呼びかけ。
+    #[test]
+    #[serial]
+    fn jarvis_symbol_word_not_in_path_stays_trigger() {
+        let c = InputClassifier::new();
+        assert!(
+            !c.is_command_in_path("jarvis-foo"),
+            "前提: jarvis-foo は PATH 上にない"
+        );
+        assert!(
+            !c.is_command_in_path("jarvis!"),
+            "前提: jarvis! は PATH 上にない"
+        );
+
+        assert_eq!(c.classify("jarvis-foo bar"), InputType::NaturalLanguage);
+        assert_eq!(c.classify("jarvis! help"), InputType::NaturalLanguage);
+        assert!(c.is_jarvis_trigger("hey jarvis-foo"));
     }
 
     #[test]
@@ -468,6 +573,52 @@ mod tests {
         assert_ne!(
             c.classify("echo goodbye world from here today"),
             InputType::Goodbye
+        );
+    }
+
+    fn with_fake_cmds<F: FnOnce(&InputClassifier)>(names: &[&str], f: F) {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join("jarvish_cls_question_glob");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        for n in names {
+            let p = dir.join(n);
+            std::fs::write(&p, "#!/bin/sh\n").unwrap();
+            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let orig = std::env::var("PATH").unwrap();
+        unsafe { std::env::set_var("PATH", format!("{}:{orig}", dir.display())) };
+        let c = InputClassifier::new();
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(&c)));
+        unsafe { std::env::set_var("PATH", &orig) };
+        let _ = std::fs::remove_dir_all(&dir);
+        if let Err(e) = r {
+            std::panic::resume_unwind(e)
+        }
+    }
+
+    #[test]
+    #[serial]
+    fn classify_uppercase_command_with_glob_question() {
+        with_fake_cmds(&["GET"], |c| {
+            assert_eq!(c.classify("GET file"), InputType::Command);
+            assert_eq!(c.classify("GET file?"), InputType::Command);
+        });
+    }
+
+    #[test]
+    fn classify_shell_syntax_ending_with_question_is_command() {
+        let c = test_classifier();
+        assert_eq!(c.classify("false; echo $?"), InputType::Command);
+        assert_eq!(c.classify("make;echo $?"), InputType::Command);
+    }
+
+    #[test]
+    fn classify_question_starter_with_semicolon_stays_natural_language() {
+        let c = test_classifier();
+        assert_eq!(
+            c.classify("what is this; really?"),
+            InputType::NaturalLanguage
         );
     }
 }
